@@ -1,7 +1,7 @@
 // Works out when reminders are due: a port of the Android app's ReminderCalculator.kt. Holds no state, so it's the
 // same after a reload or a missed check.
 import type { MedicationData } from './MedicationData'
-import { lotPills } from './MedicationData'
+import { lotDoses } from './MedicationData'
 import { type Box, type ReminderKind, type ReminderSettings, boxesLeft } from './models'
 import {
   type LocalDate,
@@ -51,7 +51,7 @@ function pillsBought(data: MedicationData): number {
 // The first day with no pill left in the weekly lot
 function coveredUntil(data: MedicationData, now: LocalDateTime): LocalDate | null {
   if (data.refills.length === 0 && pillsRemaining(data) === 0) return null
-  return plusDays(toLocalDate(nextPill(data.reminderSettings, now)), lotPills(data, now))
+  return plusDays(toLocalDate(nextPill(data.reminderSettings, now)), lotDoses(data, now))
 }
 
 /** The next weekly refill reminder after [now]. */

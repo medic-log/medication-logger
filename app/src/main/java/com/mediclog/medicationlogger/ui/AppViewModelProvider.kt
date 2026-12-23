@@ -44,7 +44,7 @@ object AppViewModelProvider {
         initializer { RemindersViewModel(application().repository, application().clock) }
         initializer { PrescriptionsViewModel(application().repository) }
         initializer { BoxesViewModel(application().repository, application().clock) }
-        initializer { RefillsViewModel(application().repository, application().clock) }
+        initializer { RefillsViewModel(application().repository, application().clock, BuildConfig.DEBUG) }
     }
 
     private fun CreationExtras.application() = this[APPLICATION_KEY] as MedicationLoggerApplication

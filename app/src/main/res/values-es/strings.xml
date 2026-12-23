@@ -128,8 +128,10 @@
     </plurals>
 
     <string name="refills_empty">Aún no hay rellenos. Rellena desde una caja en Cajas.</string>
-    <string name="refills_log_missed">Anotar dosis olvidada</string>
-    <string name="refills_log_delayed">Anotar dosis retrasada</string>
+    <string name="refills_log_dose">Anotar dosis:</string>
+    <string name="refills_log_missed">Olvidada</string>
+    <string name="refills_log_delayed">Retrasada</string>
+    <string name="refills_log_lost">Perdida</string>
     <plurals name="refills_lot_pills">
         <item quantity="one">Ahora hay %1$d pastilla en tu lote semanal.</item>
         <item quantity="many">Ahora hay %1$d pastillas en tu lote semanal.</item>
@@ -144,9 +146,11 @@
     </plurals>
     <string name="refills_missed">Dosis olvidada</string>
     <string name="refills_delayed">Dosis retrasada</string>
+    <string name="refills_lost">Dosis perdida</string>
     <string name="refills_delayed_time">Tomada a las %1$s</string>
     <string name="refills_delayed_time_dialog_title">¿Cuándo la tomaste?</string>
     <string name="refills_missed_pill">-1 pastilla</string>
+    <string name="refills_lost_pill">+1 pastilla</string>
     <plurals name="refills_pills">
         <item quantity="one">%1$d pastilla</item>
         <item quantity="many">%1$d pastillas</item>
@@ -238,7 +242,7 @@
     <string name="tutorial_refills_title">Rellenos</string>
     <string name="tutorial_refills_text">Aquí se anota cada relleno. Los rellenos parciales que completan una semana aparecen agrupados.</string>
     <string name="tutorial_doses_title">Dosis olvidadas</string>
-    <string name="tutorial_doses_text">Anota una dosis olvidada o retrasada cuando ocurra. Debajo se ve cuántas pastillas quedan en tu lote semanal.</string>
+    <string name="tutorial_doses_text">Anota una dosis olvidada, retrasada o perdida cuando ocurra. Debajo se ve cuántas pastillas quedan en tu lote semanal.</string>
     <string name="tutorial_pill_time_title">Pastilla diaria</string>
     <string name="tutorial_pill_time_text">¿A qué hora tomas la pastilla? El recordatorio llega a esa hora.</string>
     <string name="tutorial_refill_time_title">Relleno semanal</string>

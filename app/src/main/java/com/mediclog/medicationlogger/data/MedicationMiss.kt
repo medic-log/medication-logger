@@ -3,7 +3,7 @@ package com.mediclog.medicationlogger.data
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** A dose that was missed or taken late; a delayed one keeps the [time] it was taken, if known. */
+/** A dose that was missed, taken late or lost; a delayed one keeps the [time] it was taken, if known. */
 data class MedicationMiss(
     val id: Long,
     val date: LocalDate,
@@ -11,7 +11,13 @@ data class MedicationMiss(
     val time: LocalTime? = null,
 ) {
     /** What went wrong with the dose. */
-    enum class Kind { MISSED, DELAYED }
+    enum class Kind { MISSED, DELAYED, LOST }
 
-    val isMissed: Boolean get() = kind == Kind.MISSED
+    /** Pills it changes the weekly lot by: a missed dose's pill stays in it, a lost one takes another from it. */
+    val lotChange: Int
+        get() = when (kind) {
+            Kind.MISSED -> 1
+            Kind.DELAYED -> 0
+            Kind.LOST -> -1
+        }
 }

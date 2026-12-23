@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { MedicationMiss, MissKind } from '../../data/models'
-import { isMissed } from '../../data/models'
-import { isPartial } from '../../data/MedicationData'
+import { lotChange } from '../../data/models'
+import { type LotChange, type LotDay, isPartial } from '../../data/MedicationData'
 import { dayOfWeek, toLocalTime } from '../../data/time'
 import { useStrings } from '../../i18n/i18n'
 import { useNow, useRepositoryState, useServices } from '../AppServices'
@@ -16,7 +16,9 @@ import { EditMissDialog } from './EditMissDialog'
 import { EditRefillDialog } from './EditRefillDialog'
 import { type MissEntry, type RefillEntry, type RefillGroupEntry, type RefillLogEntry, refillsUiState } from './refillsState'
 
-const MISS_LABELS: Record<MissKind, string> = { MISSED: 'refills_missed', DELAYED: 'refills_delayed' }
+const MISS_LABELS: Record<MissKind, string> = { MISSED: 'refills_missed', DELAYED: 'refills_delayed', LOST: 'refills_lost' }
+// As the refill's pills: a missed dose needed one less, a lost one one more
+const PILL_LABELS: Record<number, string> = { 1: 'refills_missed_pill', [-1]: 'refills_lost_pill' }
 
 /** The refills tab: the log of refills, misses and delays. */
 export function RefillsScreen({
@@ -29,11 +31,12 @@ export function RefillsScreen({
   const strings = useStrings()
   const { repository } = useServices()
   const now = useNow()
-  const state = refillsUiState(useRepositoryState().shownData, now)
+  const state = refillsUiState(useRepositoryState().shownData, now, import.meta.env.DEV)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [isPickingDelayTime, setPickingDelayTime] = useState(false)
   const lotMessage = strings.plural('refills_lot_pills', state.lotPills, state.lotPills)
 
+  const firstCard = state.entries.find(it => it.type !== 'lot')
   const allEntries = state.entries.flatMap(it => (it.type === 'group' ? it.members : [it]))
   const editing = allEntries.find(it => it.key === editingKey)
   const links = { onOpenPrescription, onOpenBox, onEdit: setEditingKey }
@@ -41,9 +44,11 @@ export function RefillsScreen({
     <div className="tab-scroll">
       <div className="tab-list">
         <div className="column" style={{ alignItems: 'center', gap: 8 }} {...tutorialTarget('DOSE_LOG')}>
+          <span className="body-medium">{strings.t('refills_log_dose')}</span>
           <div className="dose-buttons">
             <OutlinedButton onClick={() => repository.logMiss('MISSED')}>{strings.t('refills_log_missed')}</OutlinedButton>
             <OutlinedButton onClick={() => setPickingDelayTime(true)}>{strings.t('refills_log_delayed')}</OutlinedButton>
+            <OutlinedButton onClick={() => repository.logMiss('LOST')}>{strings.t('refills_log_lost')}</OutlinedButton>
           </div>
           <span className="body-medium">
             <BoldNumber text={lotMessage} number={state.lotPills} />
@@ -54,8 +59,8 @@ export function RefillsScreen({
             {strings.t('refills_empty')}
           </p>
         )}
-        {state.entries.map((entry, index) => (
-          <LogEntry key={entry.key} entry={entry} isFirst={index === 0} {...links} />
+        {state.entries.map(entry => (
+          <LogEntry key={entry.key} entry={entry} isFirst={entry === firstCard} {...links} />
         ))}
       </div>
       {isPickingDelayTime && (
@@ -119,7 +124,34 @@ function LogEntry({ entry, isFirst, ...links }: { entry: RefillLogEntry; isFirst
       return <RefillGroupCard group={entry} attributes={target} {...links} />
     case 'miss':
       return <MissCard miss={entry.miss} attributes={target} onEdit={() => links.onEdit(entry.key)} />
+    case 'lot':
+      return <LotDayRow lotDay={entry.lotDay} />
   }
+}
+
+// A debug row, so in English only. Like the log, it runs from the bottom up: "<date> 00:00 · lot N", then above it
+// each change the day made, with the pills after it
+function LotDayRow({ lotDay }: { lotDay: LotDay }) {
+  const strings = useStrings()
+  return (
+    <div className="column debug">
+      {[...lotDay.changes].reverse().map(change => (
+        <span key={`${change.time}-${change.pillsAfter}-${change.refill}`} className="body-small">
+          {lotChangeText(change)}
+        </span>
+      ))}
+      <span className="label-medium">{`${strings.date(lotDay.date)} 00:00 · lot ${lotDay.startPills}`}</span>
+    </div>
+  )
+}
+
+/** For example "21:00 pill −1, missed +1 → 3". */
+function lotChangeText(change: LotChange): string {
+  const parts = (['refill', 'pill', 'missed', 'lost'] as const)
+    .filter(name => change[name] !== 0)
+    .map(name => `${name} ${change[name] > 0 ? `+${change[name]}` : `−${-change[name]}`}`)
+    .join(', ')
+  return [change.time, parts, `→ ${change.pillsAfter}`].filter(Boolean).join(' ')
 }
 
 // Pasted together, sandwich style: only the outer corners of the stack are round
@@ -140,7 +172,7 @@ function GroupMember({ member, isAfterFirst, ...links }: { member: RefillEntry |
       {member.type === 'refill' ? (
         <RefillCard entry={member} {...links} />
       ) : (
-        <MissCard miss={member.miss} onEdit={() => links.onEdit(member.key)} isCounted={isMissed(member.miss)} />
+        <MissCard miss={member.miss} onEdit={() => links.onEdit(member.key)} isCounted />
       )}
     </>
   )
@@ -198,11 +230,13 @@ function MissCard({
 }) {
   const strings = useStrings()
   return (
-    <RecordCard onEdit={onEdit} attributes={attributes}>
+    <RecordCard onEdit={onEdit} className="subdued" attributes={attributes}>
       <span className="title-medium">{strings.date(miss.date)}</span>
       <span className="body-medium">{strings.t(MISS_LABELS[miss.kind])}</span>
       {miss.time && <span className="body-small">{strings.t('refills_delayed_time', miss.time)}</span>}
-      {isCounted && <span className="body-small">{strings.t('refills_missed_pill')}</span>}
+      {isCounted && PILL_LABELS[lotChange(miss)] && (
+        <span className="body-small">{strings.t(PILL_LABELS[lotChange(miss)])}</span>
+      )}
     </RecordCard>
   )
 }

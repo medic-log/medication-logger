@@ -99,9 +99,9 @@ export interface Refill {
 }
 
 /** What went wrong with the dose. */
-export type MissKind = 'MISSED' | 'DELAYED'
+export type MissKind = 'MISSED' | 'DELAYED' | 'LOST'
 
-/** A dose that was missed or taken late; a delayed one keeps the time it was taken, if known. */
+/** A dose that was missed, taken late or lost; a delayed one keeps the time it was taken, if known. */
 export interface MedicationMiss {
   id: number
   date: LocalDate
@@ -109,7 +109,8 @@ export interface MedicationMiss {
   time: LocalTime | null
 }
 
-export const isMissed = (miss: MedicationMiss) => miss.kind === 'MISSED'
+/** Pills it changes the weekly lot by: a missed dose's pill stays in it, a lost one takes another from it. */
+export const lotChange = (miss: MedicationMiss) => ({ MISSED: 1, DELAYED: 0, LOST: -1 })[miss.kind]
 
 /** The user's reminder configuration. Every reminder starts on. */
 export interface ReminderSettings {

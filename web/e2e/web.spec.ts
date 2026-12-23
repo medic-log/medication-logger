@@ -16,7 +16,7 @@ test('export writes the records, and import replaces them after asking twice', a
   const download = page.waitForEvent('download')
   await app.tap(string('settings_export'))
   const file = await download
-  expect(file.suggestedFilename()).toBe(`medication-logger-${await today(page)}.json`)
+  expect(file.suggestedFilename()).toMatch(new RegExp(`^medication-logger-export-${await today(page)}-\\d{4}\\.json$`))
   const path = testInfo.outputPath('export.json')
   await file.saveAs(path)
   const exported = JSON.parse(readFileSync(path, 'utf8'))

@@ -82,7 +82,7 @@ function missToJson(miss: MedicationMiss): Json {
   return { id: miss.id, date: miss.date, kind: miss.kind, time: miss.time }
 }
 
-const MISS_KINDS: MissKind[] = ['MISSED', 'DELAYED']
+const MISS_KINDS: MissKind[] = ['MISSED', 'DELAYED', 'LOST']
 
 function toPrescription(json: unknown): Prescription {
   const o = object(json)

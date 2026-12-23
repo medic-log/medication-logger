@@ -22,28 +22,62 @@ data class MedicationData(
     val isTutorialDone: Boolean = false,
     val dateStyle: DateStyle = DateStyle.YEAR_MONTH_DAY,
 ) {
+    /** Pills in the weekly lot at [now], as [lotDays] counts them. */
+    fun lotPills(now: LocalDateTime): Int = lotDays(now).lastOrNull()?.endPills ?: 0
+
     /**
-     * Pills in the weekly lot at [now], counted from the first refill: refills add their pills and missed doses one,
-     * and each day's pill time takes one. A refill counts before its day's pill when its time is earlier; a missed
-     * dose, which has no time, counts after it.
+     * Pill times the weekly lot covers from [now]: its pills, none when it's below 0, and a missed dose logged for a
+     * pill time still to come, which won't take one. 0 before the first refill.
      */
-    fun lotPills(now: LocalDateTime): Int {
-        val firstDay = refills.minOfOrNull { it.date } ?: return 0
-        val today = now.toLocalDate()
+    fun lotDoses(now: LocalDateTime): Int {
+        if (refills.isEmpty()) return 0
         val pillTime = reminderSettings.pillTime
-        val (beforePill, afterPill) = refills.partition { it.time < pillTime }
-        val addedBeforePill = beforePill.groupBy({ it.date }, { it.amount })
-        val addedAfterPill = (afterPill.map { it.date to it.amount } + misses.filter { it.isMissed }.map { it.date to 1 })
-            .groupBy({ it.first }, { it.second })
+        val missedAhead = misses.count {
+            it.kind == MedicationMiss.Kind.MISSED && it.date.atTime(pillTime).isAfter(now)
+        }
+        return lotPills(now).coerceAtLeast(0) + missedAhead
+    }
+
+    /**
+     * The weekly lot's count day by day, from the first refill's day, which starts at 0, to [now]'s. Refills add their
+     * pills when made; each day's pill time takes one, a missed dose gives it back and a lost one takes another, while
+     * a delayed one changes nothing. Doses have no time, so they count at their day's pill time, except a lost one
+     * logged before it has come, which counts at once. The count starts at the first refill, so a pill time before it
+     * takes nothing, and it can go below 0, as when pills come from outside the lot.
+     */
+    fun lotDays(now: LocalDateTime): List<LotDay> {
+        val firstRefill = refills.minOfOrNull { it.date.atTime(it.time) } ?: return emptyList()
+        val pillTime = reminderSettings.pillTime
+        val refillsByDay = refills.filterNot { it.date.atTime(it.time).isAfter(now) }.groupBy { it.date }
+        val missesByDay = misses.groupBy { it.date }
+        val days = mutableListOf<LotDay>()
         var pills = 0
-        var day = firstDay
-        while (day <= today) {
-            pills += addedBeforePill[day]?.sum() ?: 0
-            if (!day.atTime(pillTime).isAfter(now)) pills = (pills - 1).coerceAtLeast(0)
-            pills += addedAfterPill[day]?.sum() ?: 0
+        var day = firstRefill.toLocalDate()
+        while (day <= now.toLocalDate()) {
+            val startPills = pills
+            val changes = mutableListOf<LotDay.Change>()
+            fun change(time: LocalTime?, refill: Int = 0, pill: Int = 0, missed: Int = 0, lost: Int = 0) {
+                pills += refill + pill + missed + lost
+                changes += LotDay.Change(time, refill, pill, missed, lost, pills)
+            }
+            val (beforePill, afterPill) = refillsByDay[day].orEmpty()
+                .sortedBy { it.time }
+                .partition { it.time < pillTime }
+            val doses = missesByDay[day].orEmpty()
+            val missed = doses.count { it.kind == MedicationMiss.Kind.MISSED }
+            val lost = -doses.count { it.kind == MedicationMiss.Kind.LOST }
+            beforePill.forEach { change(it.time, refill = it.amount) }
+            val pillAt = day.atTime(pillTime)
+            if (pillAt.isAfter(firstRefill) && !pillAt.isAfter(now)) {
+                change(pillTime, pill = -1, missed = missed, lost = lost)
+            } else if (lost != 0) {
+                change(null, lost = lost)
+            }
+            afterPill.forEach { change(it.time, refill = it.amount) }
+            days += LotDay(day, startPills, changes)
             day = day.plusDays(1)
         }
-        return pills
+        return days
     }
 
     /**
@@ -54,7 +88,7 @@ data class MedicationData(
         if (refills.isEmpty()) return 0
         val nextRefill = ReminderCalculator.nextRefill(reminderSettings, now)
         val doses = pillTimesBetween(now, nextRefill, reminderSettings.pillTime)
-        return (doses - lotPills(now)).coerceAtLeast(0)
+        return (doses - lotDoses(now)).coerceAtLeast(0)
     }
 
     /** The number the next box bought with a prescription gets: one after its highest, so none repeats. */
@@ -128,7 +162,7 @@ data class MedicationData(
 
     /**
      * Logs a dose dated today, a delayed one taken at [time]. A missed one leaves its pill in the weekly lot, once
-     * there's been a refill.
+     * there's been a refill, and a lost one takes another from it.
      */
     fun logMiss(kind: MedicationMiss.Kind, now: LocalDateTime, time: LocalTime? = null): MedicationData = copy(
         misses = misses + MedicationMiss(

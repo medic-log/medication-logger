@@ -128,8 +128,10 @@
     </plurals>
 
     <string name="refills_empty">Ainda não há reposições. Reponha a partir de uma caixa em Caixas.</string>
-    <string name="refills_log_missed">Registrar dose esquecida</string>
-    <string name="refills_log_delayed">Registrar dose atrasada</string>
+    <string name="refills_log_dose">Registrar dose:</string>
+    <string name="refills_log_missed">Esquecida</string>
+    <string name="refills_log_delayed">Atrasada</string>
+    <string name="refills_log_lost">Perdida</string>
     <plurals name="refills_lot_pills">
         <item quantity="one">Há %1$d comprimido no seu lote semanal agora.</item>
         <item quantity="many">Há %1$d comprimidos no seu lote semanal agora.</item>
@@ -144,9 +146,11 @@
     </plurals>
     <string name="refills_missed">Dose esquecida</string>
     <string name="refills_delayed">Dose atrasada</string>
+    <string name="refills_lost">Dose perdida</string>
     <string name="refills_delayed_time">Tomada às %1$s</string>
     <string name="refills_delayed_time_dialog_title">Quando você tomou?</string>
     <string name="refills_missed_pill">-1 comprimido</string>
+    <string name="refills_lost_pill">+1 comprimido</string>
     <plurals name="refills_pills">
         <item quantity="one">%1$d comprimido</item>
         <item quantity="many">%1$d comprimidos</item>
@@ -238,7 +242,7 @@
     <string name="tutorial_refills_title">Reposições</string>
     <string name="tutorial_refills_text">Cada reposição é registrada aqui. As reposições parciais que completam uma semana aparecem agrupadas.</string>
     <string name="tutorial_doses_title">Doses esquecidas</string>
-    <string name="tutorial_doses_text">Registre uma dose esquecida ou atrasada quando acontecer. Abaixo está quantos comprimidos restam no seu lote semanal.</string>
+    <string name="tutorial_doses_text">Registre uma dose esquecida, atrasada ou perdida quando acontecer. Abaixo está quantos comprimidos restam no seu lote semanal.</string>
     <string name="tutorial_pill_time_title">Comprimido diário</string>
     <string name="tutorial_pill_time_text">A que horas você toma o comprimido? O lembrete chega nesse horário.</string>
     <string name="tutorial_refill_time_title">Reposição semanal</string>

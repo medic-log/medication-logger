@@ -84,10 +84,12 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 private const val MIN_DAYS = 1
 private const val MAX_DAYS = 365
 private const val EXPORT_MIME_TYPE = "application/json"
+private val EXPORT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")
 
 /** The settings tab with its ViewModel, and the notification permission reminders depend on. */
 @Composable
@@ -268,7 +270,7 @@ fun RemindersRoute(
                     }
                 }
                 SettingsAction.FEEDBACK -> isFeedbackShown = true
-                SettingsAction.EXPORT -> exportLauncher.launch("medication-logger-${LocalDate.now()}.json")
+                SettingsAction.EXPORT -> exportLauncher.launch("medication-logger-export-${LocalDateTime.now().format(EXPORT_TIME)}.json")
                 SettingsAction.IMPORT -> isImportConfirmShown = true
                 SettingsAction.SHARE -> isShareShown = true
             }

@@ -126,8 +126,10 @@
     </plurals>
 
     <string name="refills_empty">No refills yet. Refill from a box in Boxes.</string>
-    <string name="refills_log_missed">Log missed dose</string>
-    <string name="refills_log_delayed">Log delayed dose</string>
+    <string name="refills_log_dose">Log dose:</string>
+    <string name="refills_log_missed">Missed</string>
+    <string name="refills_log_delayed">Delayed</string>
+    <string name="refills_log_lost">Lost</string>
     <plurals name="refills_lot_pills">
         <item quantity="one">There is currently %1$d pill in your weekly lot.</item>
         <item quantity="other">There are currently %1$d pills in your weekly lot.</item>
@@ -140,9 +142,11 @@
     </plurals>
     <string name="refills_missed">Missed dose</string>
     <string name="refills_delayed">Delayed dose</string>
+    <string name="refills_lost">Lost dose</string>
     <string name="refills_delayed_time">Taken at %1$s</string>
     <string name="refills_delayed_time_dialog_title">When did you take it?</string>
     <string name="refills_missed_pill">-1 pill</string>
+    <string name="refills_lost_pill">+1 pill</string>
     <plurals name="refills_pills">
         <item quantity="one">%1$d pill</item>
         <item quantity="other">%1$d pills</item>
@@ -235,7 +239,7 @@
     <string name="tutorial_refills_title">Refills</string>
     <string name="tutorial_refills_text">Every refill is logged here. Partial refills that make up a week are stacked together.</string>
     <string name="tutorial_doses_title">Missed doses</string>
-    <string name="tutorial_doses_text">Log a missed or delayed dose when it happens. Below is how many pills are left in your weekly lot.</string>
+    <string name="tutorial_doses_text">Log a missed, delayed or lost dose when it happens. Below is how many pills are left in your weekly lot.</string>
     <string name="tutorial_pill_time_title">Daily pill</string>
     <string name="tutorial_pill_time_text">What time do you take your pill? Its reminder comes then.</string>
     <string name="tutorial_refill_time_title">Weekly refill</string>

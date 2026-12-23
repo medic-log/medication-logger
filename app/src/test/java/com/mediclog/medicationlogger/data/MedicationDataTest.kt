@@ -191,7 +191,57 @@ class MedicationDataTest {
         val missed = refilled.logMiss(MedicationMiss.Kind.MISSED, wednesday)
         assertEquals(5, missed.lotPills(wednesday))
         assertEquals(4, missed.lotPills(wednesday.plusDays(1)))
-        assertEquals(0, missed.lotPills(sunday(2)))
+        assertEquals(-6, missed.lotPills(sunday(2)))
+    }
+
+    @Test
+    fun `a lost dose takes another pill from the weekly lot`() {
+        val refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+        val wednesday = sunday(0).plusDays(3)
+        val lost = refilled.logMiss(MedicationMiss.Kind.LOST, wednesday)
+        assertEquals(3, lost.lotPills(wednesday))
+        assertEquals(1, lost.pendingRefillAmount(wednesday))
+        assertEquals(0, lost.lotPills(sunday(1).minusDays(1)))
+    }
+
+    @Test
+    fun `a missed dose keeps an empty lot at 0, and the next pill takes it below`() {
+        val refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+        val monday = sunday(1).plusDays(1)
+        val missed = refilled.logMiss(MedicationMiss.Kind.MISSED, monday)
+
+        assertEquals(0, missed.lotPills(monday))
+        assertEquals(-1, missed.lotPills(monday.plusDays(1)))
+    }
+
+    @Test
+    fun `a missed dose counts at its day's pill time`() {
+        val refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+        val wednesdayMorning = sunday(0).plusDays(3).withHour(7)
+        val missed = refilled.logMiss(MedicationMiss.Kind.MISSED, wednesdayMorning)
+
+        assertEquals(5, missed.lotPills(wednesdayMorning))
+        assertEquals(5, missed.lotPills(wednesdayMorning.withHour(9)))
+    }
+
+    @Test
+    fun `the lot's days start at 0 on the first refill's day, whose earlier pill time takes nothing`() {
+        val refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+        val monday = sunday(0).plusDays(1)
+        val days = refilled.logMiss(MedicationMiss.Kind.LOST, monday).lotDays(monday)
+
+        assertEquals(listOf(0, 7), days.map { it.startPills })
+        assertEquals(listOf(LotDay.Change(LocalTime.of(21, 0), refill = 7, pillsAfter = 7)), days[0].changes)
+        assertEquals(listOf(LotDay.Change(LocalTime.of(8, 0), pill = -1, lost = -1, pillsAfter = 5)), days[1].changes)
+    }
+
+    @Test
+    fun `a lost dose logged before the pill time counts at once`() {
+        val refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+        val mondayMorning = sunday(0).plusDays(1).withHour(7)
+        val days = refilled.logMiss(MedicationMiss.Kind.LOST, mondayMorning).lotDays(mondayMorning)
+
+        assertEquals(listOf(LotDay.Change(null, lost = -1, pillsAfter = 6)), days.last().changes)
     }
 
     @Test

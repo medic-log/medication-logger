@@ -1,15 +1,13 @@
 package com.mediclog.medicationlogger.ui.refills
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -29,14 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -44,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mediclog.medicationlogger.R
 import com.mediclog.medicationlogger.data.Box
+import com.mediclog.medicationlogger.data.LotDay
 import com.mediclog.medicationlogger.data.MedicationMiss
 import com.mediclog.medicationlogger.data.Refill
 import com.mediclog.medicationlogger.displayName
@@ -58,11 +54,12 @@ import com.mediclog.medicationlogger.ui.components.TutorialTarget
 import com.mediclog.medicationlogger.ui.components.outlinedBorder
 import com.mediclog.medicationlogger.ui.components.outlinedButtonColors
 import com.mediclog.medicationlogger.ui.components.tutorialTarget
+import com.mediclog.medicationlogger.ui.theme.DebugPink
 import com.mediclog.medicationlogger.ui.theme.MedicationLoggerTheme
 import java.time.LocalDate
 import java.time.LocalTime
 
-private val DOSE_BUTTON_SPACING = 8.dp
+private val DOSE_BUTTONS_MAX_WIDTH = 480.dp
 
 /** The refills tab with its ViewModel. */
 @Composable
@@ -117,6 +114,7 @@ fun RefillsScreen(
                 DoseLogButtons(
                     onLogMissed = { onLogMiss(MedicationMiss.Kind.MISSED, null) },
                     onLogDelayed = { isPickingDelayTime = true },
+                    onLogLost = { onLogMiss(MedicationMiss.Kind.LOST, null) },
                 )
                 val message = pluralStringResource(R.plurals.refills_lot_pills, state.lotPills, state.lotPills)
                 Text(
@@ -135,8 +133,9 @@ fun RefillsScreen(
                 Text(text = stringResource(R.string.refills_empty), style = MaterialTheme.typography.bodyLarge)
             }
         }
+        val firstCard = state.entries.firstOrNull { it !is RefillLogEntry.LotDayEntry }
         items(state.entries, key = { it.key }) { entry ->
-            val target = if (entry == state.entries.first()) {
+            val target = if (entry == firstCard) {
                 Modifier.tutorialTarget(TutorialTarget.FIRST_REFILL)
             } else {
                 Modifier
@@ -161,6 +160,7 @@ fun RefillsScreen(
                     onEdit = { editingKey = entry.key },
                     modifier = target,
                 )
+                is RefillLogEntry.LotDayEntry -> LotDayRow(entry.lotDay)
             }
         }
     }
@@ -204,49 +204,41 @@ fun RefillsScreen(
             },
             onDismiss = { editingKey = null },
         )
-        is RefillLogEntry.RefillGroupEntry, null -> Unit
+        is RefillLogEntry.RefillGroupEntry, is RefillLogEntry.LotDayEntry, null -> Unit
     }
 }
 
 // Pasted together, sandwich style: only the outer corners of the stack are round
-/** The two dose buttons side by side: as wide as their labels when both fit, else half the width each, wrapping. */
+/** "Log dose:" above its buttons, which share a row evenly so that each label fits on one line. */
 @Composable
-private fun DoseLogButtons(onLogMissed: () -> Unit, onLogDelayed: () -> Unit, modifier: Modifier = Modifier) {
-    val missedLabel = stringResource(R.string.refills_log_missed)
-    val delayedLabel = stringResource(R.string.refills_log_delayed)
-    val labelStyle = MaterialTheme.typography.labelLarge
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val contentPadding = ButtonDefaults.ContentPadding
-        val buttonPadding = contentPadding.calculateStartPadding(layoutDirection) +
-            contentPadding.calculateEndPadding(layoutDirection)
-        val labelsWidth = with(density) {
-            (textMeasurer.measure(missedLabel, labelStyle).size.width +
-                textMeasurer.measure(delayedLabel, labelStyle).size.width).toDp()
-        }
-        val isWrapping = labelsWidth + buttonPadding * 2 + DOSE_BUTTON_SPACING > maxWidth
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DOSE_BUTTON_SPACING, Alignment.CenterHorizontally),
-        ) {
-            val buttonModifier = if (isWrapping) Modifier.weight(1f) else Modifier
-            OutlinedButton(
-                onClick = onLogMissed,
-                modifier = buttonModifier,
-                border = outlinedBorder(),
-                colors = outlinedButtonColors(),
-            ) {
-                Text(missedLabel, textAlign = TextAlign.Center)
-            }
-            OutlinedButton(
-                onClick = onLogDelayed,
-                modifier = buttonModifier,
-                border = outlinedBorder(),
-                colors = outlinedButtonColors(),
-            ) {
-                Text(delayedLabel, textAlign = TextAlign.Center)
+private fun DoseLogButtons(
+    onLogMissed: () -> Unit,
+    onLogDelayed: () -> Unit,
+    onLogLost: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val buttons = listOf(
+        R.string.refills_log_missed to onLogMissed,
+        R.string.refills_log_delayed to onLogDelayed,
+        R.string.refills_log_lost to onLogLost,
+    )
+    Column(
+        modifier = modifier.widthIn(max = DOSE_BUTTONS_MAX_WIDTH).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.refills_log_dose), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            buttons.forEach { (label, onClick) ->
+                OutlinedButton(
+                    onClick = onClick,
+                    modifier = Modifier.weight(1f),
+                    border = outlinedBorder(),
+                    colors = outlinedButtonColors(),
+                    contentPadding = ButtonDefaults.TextButtonContentPadding,
+                ) {
+                    Text(stringResource(label), textAlign = TextAlign.Center)
+                }
             }
         }
     }
@@ -283,9 +275,9 @@ private fun RefillGroupCard(
                     miss = member.miss,
                     onEdit = { onEdit(member.key) },
                     shape = shape,
-                    isCounted = member.miss.isMissed,
+                    isCounted = true,
                 )
-                is RefillLogEntry.RefillGroupEntry -> Unit
+                is RefillLogEntry.RefillGroupEntry, is RefillLogEntry.LotDayEntry -> Unit
             }
         }
     }
@@ -375,13 +367,14 @@ private fun MissCard(
     shape: Shape = CardDefaults.shape,
     isCounted: Boolean = false,
 ) {
-    RecordCard(modifier = modifier, onEdit = onEdit, shape = shape) {
+    RecordCard(modifier = modifier, isSubdued = true, onEdit = onEdit, shape = shape) {
         Text(text = miss.date.displayText(), style = MaterialTheme.typography.titleMedium)
         Text(
             text = stringResource(
                 when (miss.kind) {
                     MedicationMiss.Kind.MISSED -> R.string.refills_missed
                     MedicationMiss.Kind.DELAYED -> R.string.refills_delayed
+                    MedicationMiss.Kind.LOST -> R.string.refills_lost
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
@@ -392,13 +385,47 @@ private fun MissCard(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (isCounted) {
+        // As the refill's pills: a missed dose needed one less, a lost one one more
+        val pillText = when (miss.lotChange) {
+            1 -> R.string.refills_missed_pill
+            -1 -> R.string.refills_lost_pill
+            else -> null
+        }
+        if (isCounted && pillText != null) {
             Text(
-                text = stringResource(R.string.refills_missed_pill),
+                text = stringResource(pillText),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
     }
+}
+
+// A debug row, so in English only. Like the log, it runs from the bottom up: "<date> 00:00 · count=N", then above it
+// each change the day made, with the pills after it
+@Composable
+private fun LotDayRow(lotDay: LotDay, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        lotDay.changes.asReversed().forEach { change ->
+            Text(
+                text = lotChangeText(change),
+                style = MaterialTheme.typography.bodySmall,
+                color = DebugPink,
+            )
+        }
+        Text(
+            text = "${lotDay.date.displayText()} 00:00 · count=${lotDay.startPills}",
+            style = MaterialTheme.typography.labelMedium,
+            color = DebugPink,
+        )
+    }
+}
+
+/** For example "21:00 pill −1, missed +1 → 3". */
+private fun lotChangeText(change: LotDay.Change): String {
+    val parts = listOf("refill" to change.refill, "pill" to change.pill, "missed" to change.missed, "lost" to change.lost)
+        .filter { it.second != 0 }
+        .joinToString(", ") { (name, pills) -> "$name ${if (pills > 0) "+$pills" else "−${-pills}"}" }
+    return listOfNotNull(change.time?.toString(), parts, "→ ${change.pillsAfter}").joinToString(" ")
 }
 
 @Composable
@@ -434,6 +461,17 @@ private fun RefillsScreenPreview() {
                         RefillLogEntry.RefillEntry(Refill(1, 1, 1, date, LocalTime.of(19, 30), 4, 0), Box(1, 1, 1, date, 0, 30), 4),
                     ),
                     listOf(RefillLogEntry.MissEntry(MedicationMiss(2, date, MedicationMiss.Kind.MISSED))),
+                ),
+                RefillLogEntry.LotDayEntry(
+                    LotDay(
+                        date,
+                        startPills = 1,
+                        changes = listOf(
+                            LotDay.Change(LocalTime.of(9, 0), pill = -1, missed = 1, pillsAfter = 1),
+                            LotDay.Change(LocalTime.of(19, 30), refill = 4, pillsAfter = 5),
+                            LotDay.Change(LocalTime.of(20, 0), refill = 3, pillsAfter = 8),
+                        ),
+                    ),
                 ),
             ),
         ),

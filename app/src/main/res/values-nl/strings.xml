@@ -122,8 +122,10 @@
     </plurals>
 
     <string name="refills_empty">Nog geen aanvullingen. Vul aan vanuit een doosje in Doosjes.</string>
-    <string name="refills_log_missed">Gemiste dosis noteren</string>
-    <string name="refills_log_delayed">Late dosis noteren</string>
+    <string name="refills_log_dose">Dosis noteren:</string>
+    <string name="refills_log_missed">Gemist</string>
+    <string name="refills_log_delayed">Te laat</string>
+    <string name="refills_log_lost">Verloren</string>
     <plurals name="refills_lot_pills">
         <item quantity="one">Er zit nu %1$d pil in je weekvoorraad.</item>
         <item quantity="other">Er zitten nu %1$d pillen in je weekvoorraad.</item>
@@ -136,9 +138,11 @@
     </plurals>
     <string name="refills_missed">Gemiste dosis</string>
     <string name="refills_delayed">Late dosis</string>
+    <string name="refills_lost">Verloren dosis</string>
     <string name="refills_delayed_time">Ingenomen om %1$s</string>
     <string name="refills_delayed_time_dialog_title">Wanneer heb je hem ingenomen?</string>
     <string name="refills_missed_pill">-1 pil</string>
+    <string name="refills_lost_pill">+1 pil</string>
     <plurals name="refills_pills">
         <item quantity="one">%1$d pil</item>
         <item quantity="other">%1$d pillen</item>
@@ -228,7 +232,7 @@
     <string name="tutorial_refills_title">Aanvullingen</string>
     <string name="tutorial_refills_text">Elke aanvulling wordt hier genoteerd. Gedeeltelijke aanvullingen die samen een week vormen, staan bij elkaar.</string>
     <string name="tutorial_doses_title">Gemiste doses</string>
-    <string name="tutorial_doses_text">Noteer een gemiste of late dosis zodra die gebeurt. Hieronder staat hoeveel pillen er nog in je weekvoorraad zitten.</string>
+    <string name="tutorial_doses_text">Noteer een gemiste, late of verloren dosis zodra die gebeurt. Hieronder staat hoeveel pillen er nog in je weekvoorraad zitten.</string>
     <string name="tutorial_pill_time_title">Dagelijkse pil</string>
     <string name="tutorial_pill_time_text">Hoe laat neem je je pil in? De herinnering komt dan.</string>
     <string name="tutorial_refill_time_title">Wekelijks aanvullen</string>

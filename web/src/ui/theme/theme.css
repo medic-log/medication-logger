@@ -132,6 +132,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .label-large { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; letter-spacing: 0.1px; }
 .label-medium { font-size: 0.75rem; line-height: 1rem; font-weight: 500; letter-spacing: 0.5px; }
 .on-surface-variant { color: var(--on-surface-variant); }
+/* What only the dev build shows, in both themes, so it can't pass for the app's own UI */
+.debug { color: #ff00ff; }
 .bold { font-weight: 700; }
 
 .visually-hidden {
@@ -202,6 +204,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
   border-radius: var(--shape-medium); background: var(--surface-container-highest); color: var(--on-surface);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+/* A dose card, a step darker than the refills around it */
+.card.subdued { background: var(--surface-container); }
 .card.highlighted { background: var(--primary-container); color: var(--on-primary-container); box-shadow: inset 0 0 0 3px var(--primary); }
 .card.status { background: var(--tint); color: var(--on-surface); box-shadow: inset 0 0 0 1px var(--accent); }
 .card.status.highlighted { box-shadow: inset 0 0 0 3px var(--accent); }
@@ -423,8 +427,9 @@ dialog.dialog.form .dialog-body { overflow: visible; }
 .stack > hr { margin: 0; border: none; height: 1px; background: var(--outline-variant); }
 
 /* As wide as their labels when both fit, else half the width each, the labels wrapping */
-.dose-buttons { display: flex; justify-content: center; gap: 8px; width: 100%; }
-.dose-buttons .button { flex: 1 1 0; max-width: max-content; min-width: 0; }
+/* Evenly shared, so that each label fits on one line */
+.dose-buttons { display: flex; gap: 8px; width: 100%; max-width: 480px; }
+.dose-buttons .button { flex: 1 1 0; min-width: 0; padding-left: 12px; padding-right: 12px; }
 
 /* Settings */
 .settings-actions { display: flex; flex-direction: column; gap: 8px; }

@@ -1,4 +1,4 @@
-import { type MedicationData, PILLS_PER_WEEK, isPartial, lotPills } from '../../data/MedicationData'
+import { type LotDay, type MedicationData, PILLS_PER_WEEK, isPartial, lotDays, lotPills } from '../../data/MedicationData'
 import type { Box, MedicationMiss, Refill } from '../../data/models'
 import { type LocalDate, type LocalDateTime, atTime } from '../../data/time'
 
@@ -33,8 +33,16 @@ export interface RefillGroupEntry {
   members: (RefillEntry | MissEntry)[]
 }
 
+/** A debug row: the weekly lot's count at a day's 00:00 and how that day changed it. */
+export interface LotDayEntry {
+  type: 'lot'
+  key: string
+  date: LocalDate
+  lotDay: LotDay
+}
+
 /** One line of the medication log. */
-export type RefillLogEntry = RefillEntry | MissEntry | RefillGroupEntry
+export type RefillLogEntry = RefillEntry | MissEntry | RefillGroupEntry | LotDayEntry
 
 /** The medication log, newest first, and the pills in the weekly lot. */
 export interface RefillsUiState {
@@ -66,8 +74,11 @@ function missEntry(miss: MedicationMiss): MissEntry {
   return { type: 'miss', key: `miss-${miss.id}`, date: miss.date, miss }
 }
 
-/** The state of the refills tab, as RefillsViewModel works it out. */
-export function refillsUiState(data: MedicationData, now: LocalDateTime): RefillsUiState {
+/**
+ * The state of the refills tab, as RefillsViewModel works it out; isShowingLotDays puts the weekly lot's day-by-day
+ * count between the entries, for debugging.
+ */
+export function refillsUiState(data: MedicationData, now: LocalDateTime, isShowingLotDays = false): RefillsUiState {
   const boxes = new Map(data.boxes.map(it => [it.id, it]))
   // By date, time, then id, as an edited date can put a refill out of id order, and grouping follows the days
   const sorted = [...data.refills].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id - b.id)
@@ -101,10 +112,14 @@ export function refillsUiState(data: MedicationData, now: LocalDateTime): Refill
     return entry.type === 'group' ? groupEntry(entry.refills, doses) : groupEntry([entry], doses)
   })
   const alone = [...(dosesByRefill.get(-1) ?? [])].reverse()
+  // A day's row is its 00:00, so it goes below the day's cards
+  const lotRows: LotDayEntry[] = isShowingLotDays
+    ? lotDays(data, now).map(lotDay => ({ type: 'lot', key: `lot-${lotDay.date}`, date: lotDay.date, lotDay }))
+    : []
   return {
     // A stable sort, newest first, as Kotlin's sortedByDescending, so on the first refill's day its doses, whose pill
     // came first, stay below it
-    entries: [...stacked.reverse(), ...alone].sort((a, b) => b.date.localeCompare(a.date)),
+    entries: [...stacked.reverse(), ...alone, ...lotRows.reverse()].sort((a, b) => b.date.localeCompare(a.date)),
     lotPills: lotPills(data, now),
   }
 }

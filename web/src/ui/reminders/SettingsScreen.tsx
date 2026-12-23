@@ -73,7 +73,8 @@ export function SettingsScreen({
     const blob = new Blob([writeExport(data)], { type: 'application/json' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `medication-logger-${toLocalDate(repository.now())}.json`
+    const now = repository.now()
+    link.download = `medication-logger-export-${toLocalDate(now)}-${toLocalTime(now).replace(':', '')}.json`
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
     showToast(strings.t('settings_export_done'))

@@ -237,13 +237,19 @@ describe('refills log', () => {
 
   const partial = (id: number, amount: number, date = today): Refill =>
     ({ id, boxId: 1, prescriptionId: 1, date, time: '20:00', amount, amountRemaining: 0, notes: '' })
-  const logOf = (refills: Refill[], misses: MedicationMiss[] = []) =>
-    refillsUiState(emptyData({ refills, misses }), clock()).entries
+  const logOf = (refills: Refill[], misses: MedicationMiss[] = [], isShowingLotDays = false) =>
+    refillsUiState(emptyData({ refills, misses }), clock(), isShowingLotDays).entries
   const ids = (entries: RefillLogEntry[]) => entries.map(entry =>
     entry.type === 'refill' ? [entry.refill.id] : entry.type === 'group' ? entry.refills.map(it => it.refill.id) : [])
   const keys = (entries: RefillLogEntry[]) =>
     entries.map(entry => (entry.type === 'group' ? entry.members.map(it => it.key) : [entry.key]))
   const missed = (id: number, date = today): MedicationMiss => ({ id, date, kind: 'MISSED', time: null })
+
+  test("refills log shows the lot's count at each day's start below its cards, when asked", () => {
+    const yesterday = plusDays(today, -1)
+    expect(logOf([partial(1, 3, yesterday)], [], true).map(it => it.key)).toEqual([`lot-${today}`, 'refill-1', `lot-${yesterday}`])
+    expect(logOf([partial(1, 3, yesterday)]).map(it => it.key)).toEqual(['refill-1'])
+  })
 
   test('refills on one day are in time order', () => {
     expect(ids(logOf([{ ...partial(1, 3), time: '21:00' }, { ...partial(2, 3), time: '09:00' }]))).toEqual([[1], [2]])

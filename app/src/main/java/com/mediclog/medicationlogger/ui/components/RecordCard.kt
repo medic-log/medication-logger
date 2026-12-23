@@ -42,6 +42,7 @@ private const val EDIT_HOLD_MILLIS = 1000L
 /**
  * A card for one record; highlighted when the user arrived by following a link to it.
  * With [statusColors], the card and everything in it take on the colors of the record's status.
+ * [isSubdued] makes it a step darker, for records that go along with others.
  * With [onEdit], holding the card down asks whether to edit its record, and calls [onEdit] if so.
  */
 @Composable
@@ -49,6 +50,7 @@ fun RecordCard(
     modifier: Modifier = Modifier,
     isHighlighted: Boolean = false,
     statusColors: StatusColors? = null,
+    isSubdued: Boolean = false,
     onEdit: (() -> Unit)? = null,
     shape: Shape = CardDefaults.shape,
     content: @Composable ColumnScope.() -> Unit,
@@ -98,6 +100,10 @@ fun RecordCard(
                 isHighlighted -> CardDefaults.cardColors(
                     containerColor = colorScheme.primaryContainer,
                     contentColor = colorScheme.onPrimaryContainer,
+                )
+                isSubdued -> CardDefaults.cardColors(
+                    containerColor = colorScheme.surfaceContainer,
+                    contentColor = colorScheme.onSurface,
                 )
                 else -> CardDefaults.cardColors()
             },

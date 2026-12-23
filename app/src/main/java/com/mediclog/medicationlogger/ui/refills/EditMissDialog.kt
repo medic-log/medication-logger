@@ -23,7 +23,7 @@ import com.mediclog.medicationlogger.ui.theme.MedicationLoggerTheme
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Edits a missed or delayed dose by hand, or deletes it; [defaultTime] is the delay's time if it has none yet. */
+/** Edits a missed, delayed or lost dose by hand, or deletes it; [defaultTime] is the delay's time if it has none yet. */
 @Composable
 fun EditMissDialog(
     miss: MedicationMiss,
@@ -58,8 +58,9 @@ fun EditMissDialog(
                         Text(
                             stringResource(
                                 when (option) {
-                                    MedicationMiss.Kind.MISSED -> R.string.refills_missed
-                                    MedicationMiss.Kind.DELAYED -> R.string.refills_delayed
+                                    MedicationMiss.Kind.MISSED -> R.string.refills_log_missed
+                                    MedicationMiss.Kind.DELAYED -> R.string.refills_log_delayed
+                                    MedicationMiss.Kind.LOST -> R.string.refills_log_lost
                                 },
                             ),
                         )

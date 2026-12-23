@@ -8,7 +8,7 @@ import { SegmentedButtons } from '../components/SegmentedButtons'
 import { TextField } from '../components/TextField'
 import { TimeSelector } from '../components/TimeSelector'
 
-/** Edits a missed or delayed dose by hand, or deletes it; [defaultTime] is the delay's time if it has none yet. */
+/** Edits a missed, delayed or lost dose by hand, or deletes it; [defaultTime] is the delay's time if it has none yet. */
 export function EditMissDialog({
   miss,
   defaultTime,
@@ -39,8 +39,9 @@ export function EditMissDialog({
       <TextField value={date} onChange={setDate} label={strings.t('edit_field_date')} isError={parsedDate === null} />
       <SegmentedButtons
         options={[
-          { value: 'MISSED', label: strings.t('refills_missed') },
-          { value: 'DELAYED', label: strings.t('refills_delayed') },
+          { value: 'MISSED', label: strings.t('refills_log_missed') },
+          { value: 'DELAYED', label: strings.t('refills_log_delayed') },
+          { value: 'LOST', label: strings.t('refills_log_lost') },
         ]}
         selected={kind}
         onSelect={setKind}

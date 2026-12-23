@@ -238,18 +238,20 @@ test('the filter hides finished prescriptions until all is selected', async ({ a
   await expect(app.text(prescribedOn)).toHaveCount(0)
 })
 
-test('misses and delays are registered in the refills tab', async ({ app, page }) => {
+test('missed, delayed and lost doses are registered in the refills tab', async ({ app, page }) => {
   await app.openTab('main_tab_refills')
   await expect(app.text(string('refills_empty'))).toBeVisible()
   await app.tap(string('refills_log_missed'))
   await app.tap(string('refills_log_delayed'))
   await app.tap(string('reminders_time_confirm'))
+  await app.tap(string('refills_log_lost'))
 
   await expect(app.text(string('refills_missed'))).toBeVisible()
   await expect(app.text(string('refills_delayed'))).toBeVisible()
+  await expect(app.text(string('refills_lost'))).toBeVisible()
   await expect(app.text(await today(page)).first()).toBeVisible()
   const { misses } = await savedData(page)
-  expect(misses).toHaveLength(2)
+  expect(misses).toHaveLength(3)
   expect(misses.find((it: { kind: string }) => it.kind === 'DELAYED').time).toMatch(/^\d\d:\d\d$/)
 })
 
@@ -438,7 +440,7 @@ test('holding a missed dose card edits it', async ({ app, page }) => {
   await app.openTab('main_tab_refills')
   await app.tap(string('refills_log_missed'))
   await app.hold(string('refills_missed'))
-  await page.getByRole('radio', { name: string('refills_delayed') }).click()
+  await page.getByRole('radio', { name: string('refills_log_delayed') }).click()
   await app.tap(string('edit_save'))
   expect((await savedData(page)).misses[0].kind).toBe('DELAYED')
 })

@@ -15,7 +15,6 @@ import {
   canOrder,
   canRefill,
   canSaveAsExtra,
-  isMissed,
 } from './models'
 import { nextRefill } from './ReminderCalculator'
 import {
@@ -64,28 +63,79 @@ const nextId = (records: { id: number }[]) => Math.max(0, ...records.map(it => i
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
 
 /**
- * Pills in the weekly lot at [now], counted from the first refill: refills add their pills and missed doses one,
- * and each day's pill time takes one. A refill counts before its day's pill when its time is earlier; a missed dose,
- * which has no time, counts after it.
+ * A change to the weekly lot at time (null for a lost dose counted before its day's pill time): a refill's pills, or
+ * the day's pill (-1) with its missed (+1 each) and lost (-1 each) doses, and the pills after it, which can be below 0.
  */
+export interface LotChange {
+  time: LocalTime | null
+  refill: number
+  pill: number
+  missed: number
+  lost: number
+  pillsAfter: number
+}
+
+/** One day of the weekly lot's count: its pills at 00:00 and each change after, in order. */
+export interface LotDay {
+  date: LocalDate
+  startPills: number
+  changes: LotChange[]
+}
+
+/** Pills at the end of the day, or now for today. */
+export const endPills = (day: LotDay) => day.changes.at(-1)?.pillsAfter ?? day.startPills
+
+/** Pills in the weekly lot at [now], as [lotDays] counts them. */
 export function lotPills(data: MedicationData, now: LocalDateTime): number {
+  const days = lotDays(data, now)
+  return days.length === 0 ? 0 : endPills(days[days.length - 1])
+}
+
+/**
+ * Pill times the weekly lot covers from [now]: its pills, none when it's below 0, and a missed dose logged for a
+ * pill time still to come, which won't take one. 0 before the first refill.
+ */
+export function lotDoses(data: MedicationData, now: LocalDateTime): number {
   if (data.refills.length === 0) return 0
-  const firstDay = data.refills.map(it => it.date).reduce((a, b) => (b < a ? b : a))
-  const today = toLocalDate(now)
   const pillTime = data.reminderSettings.pillTime
-  const addedBeforePill = new Map<LocalDate, number>()
-  const addedAfterPill = new Map<LocalDate, number>()
-  const add = (added: Map<LocalDate, number>, day: LocalDate, pills: number) =>
-    added.set(day, (added.get(day) ?? 0) + pills)
-  data.refills.forEach(it => add(it.time < pillTime ? addedBeforePill : addedAfterPill, it.date, it.amount))
-  data.misses.filter(isMissed).forEach(it => add(addedAfterPill, it.date, 1))
+  const missedAhead = data.misses.filter(it => it.kind === 'MISSED' && atTime(it.date, pillTime) > now).length
+  return Math.max(lotPills(data, now), 0) + missedAhead
+}
+
+/**
+ * The weekly lot's count day by day, from the first refill's day, which starts at 0, to [now]'s. Refills add their
+ * pills when made; each day's pill time takes one, a missed dose gives it back and a lost one takes another, while
+ * a delayed one changes nothing. Doses have no time, so they count at their day's pill time, except a lost one
+ * logged before it has come, which counts at once. The count starts at the first refill, so a pill time before it
+ * takes nothing, and it can go below 0, as when pills come from outside the lot.
+ */
+export function lotDays(data: MedicationData, now: LocalDateTime): LotDay[] {
+  if (data.refills.length === 0) return []
+  const firstRefill = Math.min(...data.refills.map(it => atTime(it.date, it.time)))
+  const pillTime = data.reminderSettings.pillTime
+  const days: LotDay[] = []
   let pills = 0
-  for (let day = firstDay; day <= today; day = plusDays(day, 1)) {
-    pills += addedBeforePill.get(day) ?? 0
-    if (!(atTime(day, pillTime) > now)) pills = Math.max(pills - 1, 0)
-    pills += addedAfterPill.get(day) ?? 0
+  for (let day = toLocalDate(firstRefill); day <= toLocalDate(now); day = plusDays(day, 1)) {
+    const startPills = pills
+    const changes: LotChange[] = []
+    const change = (time: LocalTime | null, { refill = 0, pill = 0, missed = 0, lost = 0 }) => {
+      pills += refill + pill + missed + lost
+      changes.push({ time, refill, pill, missed, lost, pillsAfter: pills })
+    }
+    const dayRefills = data.refills
+      .filter(it => it.date === day && !(atTime(it.date, it.time) > now))
+      .sort((a, b) => a.time.localeCompare(b.time))
+    const doses = data.misses.filter(it => it.date === day)
+    const missed = doses.filter(it => it.kind === 'MISSED').length
+    const lost = 0 - doses.filter(it => it.kind === 'LOST').length
+    dayRefills.filter(it => it.time < pillTime).forEach(it => change(it.time, { refill: it.amount }))
+    const pillAt = atTime(day, pillTime)
+    if (pillAt > firstRefill && !(pillAt > now)) change(pillTime, { pill: -1, missed, lost })
+    else if (lost !== 0) change(null, { lost })
+    dayRefills.filter(it => it.time >= pillTime).forEach(it => change(it.time, { refill: it.amount }))
+    days.push({ date: day, startPills, changes })
   }
-  return pills
+  return days
 }
 
 /**
@@ -95,7 +145,7 @@ export function lotPills(data: MedicationData, now: LocalDateTime): number {
 export function pendingRefillAmount(data: MedicationData, now: LocalDateTime): number {
   if (data.refills.length === 0) return 0
   const doses = pillTimesBetween(now, nextRefill(data.reminderSettings, now), data.reminderSettings.pillTime)
-  return Math.max(doses - lotPills(data, now), 0)
+  return Math.max(doses - lotDoses(data, now), 0)
 }
 
 /** How many times [pillTime] comes after [from] and by [to]. */
@@ -197,7 +247,7 @@ export function backToInventory(data: MedicationData, boxId: number): Medication
 
 /**
  * Logs a dose dated today, a delayed one taken at [time]. A missed one leaves its pill in the weekly lot, once
- * there's been a refill.
+ * there's been a refill, and a lost one takes another from it.
  */
 export function logMiss(
   data: MedicationData,

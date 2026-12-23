@@ -146,7 +146,48 @@ describe('MedicationData', () => {
     const missed = refilled.logMiss('MISSED', wednesday)
     expect(missed.lotPills(wednesday)).toBe(5)
     expect(missed.lotPills(plusDaysTime(wednesday, 1))).toBe(4)
-    expect(missed.lotPills(sunday(2))).toBe(0)
+    expect(missed.lotPills(sunday(2))).toBe(-6)
+  })
+
+  test('a lost dose takes another pill from the weekly lot', () => {
+    const refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+    const wednesday = plusDaysTime(sunday(0), 3)
+    const lost = refilled.logMiss('LOST', wednesday)
+    expect(lost.lotPills(wednesday)).toBe(3)
+    expect(lost.pendingRefillAmount(wednesday)).toBe(1)
+    expect(lost.lotPills(plusDaysTime(sunday(1), -1))).toBe(0)
+  })
+
+  test('a missed dose keeps an empty lot at 0, and the next pill takes it below', () => {
+    const refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+    const monday = plusDaysTime(sunday(1), 1)
+    const missed = refilled.logMiss('MISSED', monday)
+    expect(missed.lotPills(monday)).toBe(0)
+    expect(missed.lotPills(plusDaysTime(monday, 1))).toBe(-1)
+  })
+
+  test("a missed dose counts at its day's pill time", () => {
+    const refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+    const wednesdayMorning = atTime(plusDays('2026-01-04', 3), '07:00')
+    const missed = refilled.logMiss('MISSED', wednesdayMorning)
+    expect(missed.lotPills(wednesdayMorning)).toBe(5)
+    expect(missed.lotPills(atTime(plusDays('2026-01-04', 3), '09:00'))).toBe(5)
+  })
+
+  test("the lot's days start at 0 on the first refill's day, whose earlier pill time takes nothing", () => {
+    const refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+    const monday = plusDaysTime(sunday(0), 1)
+    const days = refilled.logMiss('LOST', monday).lotDays(monday)
+    expect(days.map(it => it.startPills)).toEqual([0, 7])
+    expect(days[0].changes).toEqual([{ time: '21:00', refill: 7, pill: 0, missed: 0, lost: 0, pillsAfter: 7 }])
+    expect(days[1].changes).toEqual([{ time: '08:00', refill: 0, pill: -1, missed: 0, lost: -1, pillsAfter: 5 }])
+  })
+
+  test('a lost dose logged before the pill time counts at once', () => {
+    const refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+    const mondayMorning = atTime(plusDays('2026-01-04', 1), '07:00')
+    const days = refilled.logMiss('LOST', mondayMorning).lotDays(mondayMorning)
+    expect(days.at(-1)!.changes).toEqual([{ time: null, refill: 0, pill: 0, missed: 0, lost: -1, pillsAfter: 6 }])
   })
 
   test('a partial refill tops up the lot as counted now, after a missed dose', () => {

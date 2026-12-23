@@ -330,17 +330,29 @@ class ViewModelsTest {
     private fun partial(id: Long, amount: Int, date: LocalDate = today) =
         Refill(id, 1, 1, date, LocalTime.of(20, 0), amount, 0)
 
-    private fun logOf(vararg refills: Refill, misses: List<MedicationMiss> = emptyList()): List<RefillLogEntry> {
+    private fun logOf(
+        vararg refills: Refill,
+        misses: List<MedicationMiss> = emptyList(),
+        isShowingLotDays: Boolean = false,
+    ): List<RefillLogEntry> {
         val data = MedicationData(refills = refills.toList(), misses = misses)
-        val scope = CoroutineScope(UnconfinedTestDispatcher())
-        return RefillsViewModel(MedicationRepository(FakeMedicationStore(data), clock, scope), clock).uiState.value.entries
+        val repository = MedicationRepository(FakeMedicationStore(data), clock, CoroutineScope(UnconfinedTestDispatcher()))
+        return RefillsViewModel(repository, clock, isShowingLotDays).uiState.value.entries
+    }
+
+    @Test
+    fun `refills log shows the lot's count at each day's start below its cards, when asked`() {
+        val yesterday = today.minusDays(1)
+        val log = logOf(partial(1, 3, yesterday), isShowingLotDays = true)
+        assertEquals(listOf("lot-$today", "refill-1", "lot-$yesterday"), log.map { it.key })
+        assertEquals(listOf("refill-1"), logOf(partial(1, 3, yesterday)).map { it.key })
     }
 
     private fun List<RefillLogEntry>.ids() = map { entry ->
         when (entry) {
             is RefillLogEntry.RefillEntry -> listOf(entry.refill.id)
             is RefillLogEntry.RefillGroupEntry -> entry.refills.map { it.refill.id }
-            is RefillLogEntry.MissEntry -> emptyList()
+            is RefillLogEntry.MissEntry, is RefillLogEntry.LotDayEntry -> emptyList()
         }
     }
 

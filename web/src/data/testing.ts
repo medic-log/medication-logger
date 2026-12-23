@@ -65,6 +65,7 @@ export class D {
   deleteMiss = (id: number) => new D(a.deleteMiss(this.data, id))
   finishTutorial = () => new D(a.finishTutorial(this.data))
   lotPills = (now: LocalDateTime) => a.lotPills(this.data, now)
+  lotDays = (now: LocalDateTime) => a.lotDays(this.data, now)
   pendingRefillAmount = (now: LocalDateTime) => a.pendingRefillAmount(this.data, now)
   get prescriptions() { return this.data.prescriptions }
   get boxes() { return this.data.boxes }

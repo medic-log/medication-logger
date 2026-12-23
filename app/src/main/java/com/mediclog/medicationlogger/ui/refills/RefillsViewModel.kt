@@ -3,6 +3,7 @@ package com.mediclog.medicationlogger.ui.refills
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mediclog.medicationlogger.data.Box
+import com.mediclog.medicationlogger.data.LotDay
 import com.mediclog.medicationlogger.data.MedicationData
 import com.mediclog.medicationlogger.data.MedicationMiss
 import com.mediclog.medicationlogger.data.MedicationRepository
@@ -51,13 +52,26 @@ sealed interface RefillLogEntry {
         override val key get() = "miss-${miss.id}"
         override val date get() = miss.date
     }
+
+    /** A debug row: the weekly lot's count at a day's 00:00 and how that day changed it. */
+    data class LotDayEntry(val lotDay: LotDay) : RefillLogEntry {
+        override val key get() = "lot-${lotDay.date}"
+        override val date get() = lotDay.date
+    }
 }
 
 /** The medication log, newest first, and the pills in the weekly lot. */
 data class RefillsUiState(val entries: List<RefillLogEntry> = emptyList(), val lotPills: Int = 0)
 
-/** Lists refills, misses and delays, and registers misses and delays. */
-class RefillsViewModel(private val repository: MedicationRepository, private val clock: Clock) : ViewModel() {
+/**
+ * Lists refills, misses and delays, and registers misses and delays; [isShowingLotDays] puts the weekly lot's
+ * day-by-day count between them, for debugging.
+ */
+class RefillsViewModel(
+    private val repository: MedicationRepository,
+    private val clock: Clock,
+    private val isShowingLotDays: Boolean = false,
+) : ViewModel() {
     val uiState: StateFlow<RefillsUiState> = repository.shownData
         .map(::toUiState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(repository.shownData.value))
@@ -99,10 +113,13 @@ class RefillsViewModel(private val repository: MedicationRepository, private val
             }
         }
         val alone = dosesByRefill[-1].orEmpty().asReversed()
+        val now = LocalDateTime.now(clock)
+        // A day's row is its 00:00, so it goes below the day's cards
+        val lotDays = if (isShowingLotDays) data.lotDays(now).map { RefillLogEntry.LotDayEntry(it) } else emptyList()
         return RefillsUiState(
             // A stable sort, so on the first refill's day its doses, whose pill came first, stay below it
-            entries = (stacked.asReversed() + alone).sortedByDescending { it.date },
-            lotPills = data.lotPills(LocalDateTime.now(clock)),
+            entries = (stacked.asReversed() + alone + lotDays.asReversed()).sortedByDescending { it.date },
+            lotPills = data.lotPills(now),
         )
     }
 
@@ -111,6 +128,7 @@ class RefillsViewModel(private val repository: MedicationRepository, private val
         is RefillLogEntry.RefillEntry -> refill.date.atTime(refill.time)
         is RefillLogEntry.RefillGroupEntry -> refills.first().madeAt()
         is RefillLogEntry.MissEntry -> miss.date.atStartOfDay()
+        is RefillLogEntry.LotDayEntry -> lotDay.date.atStartOfDay()
     }
 
     private fun groupingFullWeeks(refills: List<RefillLogEntry.RefillEntry>): List<RefillLogEntry> {

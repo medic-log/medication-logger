@@ -397,18 +397,20 @@ class MainActivityTest {
     }
 
     @Test
-    fun `misses and delays are registered in the refills tab`() {
+    fun `missed, delayed and lost doses are registered in the refills tab`() {
         openTab(R.string.main_tab_refills)
         assertShown(string(R.string.refills_empty))
 
         tap(string(R.string.refills_log_missed))
         tap(string(R.string.refills_log_delayed))
         tap(string(R.string.reminders_time_confirm))
+        tap(string(R.string.refills_log_lost))
 
         assertShown(string(R.string.refills_missed))
         assertShown(string(R.string.refills_delayed))
+        assertShown(string(R.string.refills_lost))
         composeRule.onAllNodesWithText(today).onFirst().assertIsDisplayed()
-        assertEquals(2, data.misses.size)
+        assertEquals(3, data.misses.size)
         assertNotNull(data.misses.single { it.kind == MedicationMiss.Kind.DELAYED }.time)
     }
 
@@ -630,7 +632,10 @@ class MainActivityTest {
         tap(string(R.string.refills_log_missed))
 
         hold(string(R.string.refills_missed))
-        tap(string(R.string.refills_delayed))
+        composeRule.onNode(
+            hasText(string(R.string.refills_log_delayed)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
+        ).performClick()
         tap(string(R.string.edit_save))
 
         assertEquals(MedicationMiss.Kind.DELAYED, data.misses.single().kind)
