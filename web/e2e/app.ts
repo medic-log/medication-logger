@@ -64,19 +64,25 @@ export class App {
     await this.field(key).fill(value)
   }
 
-  async addPrescription(pillsPerBox: number, boxesPerRepetition: number, repetitions: number) {
+  /** Expects a card's label [key] with [value] next to it. */
+  async expectDetail(key: string, value: string) {
+    const label = this.page.locator('.detail-table dt').getByText(string(key), { exact: true }).first()
+    await expect(label.locator('xpath=following-sibling::dd[1]')).toHaveText(value)
+  }
+
+  async addPrescription(pillsPerBox: number, boxesPerRepetition: number, boxesTotal: number) {
     await this.page.locator('.fab').click()
     await this.fill('prescriptions_field_medication', 'Test medication')
     await this.fill('prescriptions_field_doctor', 'Dr Test')
     await this.fill('prescriptions_field_pharmacy', 'Test Pharmacy')
     await this.fill('prescriptions_field_pills_per_box', String(pillsPerBox))
     await this.fill('prescriptions_field_boxes_per_repetition', String(boxesPerRepetition))
-    await this.fill('prescriptions_field_repetitions_total', String(repetitions))
+    await this.fill('prescriptions_field_boxes_total', String(boxesTotal))
     await this.tap(string('prescriptions_save'))
   }
 
-  async buyRepetition() {
-    await this.button(string('prescriptions_buy')).first().click()
+  async buyBoxes(count = 1) {
+    await this.button(string('prescriptions_buy_count', count)).first().click()
     // The first date chosen fills in the rest
     await this.dialog().getByRole('button', { name: string('month_selector_empty', '') }).first().click()
     await this.tap('Jan')
@@ -86,7 +92,7 @@ export class App {
   async addBox() {
     await this.openTab('main_tab_prescriptions')
     await this.addPrescription(30, 1, 1)
-    await this.buyRepetition()
+    await this.buyBoxes()
     await this.openTab('main_tab_boxes')
   }
 

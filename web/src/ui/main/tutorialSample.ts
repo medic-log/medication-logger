@@ -8,8 +8,8 @@ const SAMPLE_WEEKS = 4
 const EXPIRY_MONTHS = 14
 
 /**
- * Made-up records for the tutorial to point at, dated up to [now]: [draft]'s prescription with one repetition
- * bought and the next ordered, a few weeks of refills, the last made partly from a second box, and a missed dose.
+ * Made-up records for the tutorial to point at, dated up to [now]: [draft]'s prescription with one repetition of boxes
+ * bought and more ordered, a few weeks of refills, the last made partly from a second box, and a missed dose.
  */
 export function tutorialSample(draft: PrescriptionDraft, settings: ReminderSettings, now: LocalDateTime): MedicationData {
   const lastRefill = plusWeeksTime(nextRefill(settings, now), -1)
@@ -17,9 +17,10 @@ export function tutorialSample(draft: PrescriptionDraft, settings: ReminderSetti
   const expiry = plusMonths(yearMonthFrom(toLocalDate(now)), EXPIRY_MONTHS)
   let data = a.emptyData({ reminderSettings: settings })
   data = a.addPrescription(data, draft, toLocalDate(start))
-  data = a.buyRepetition(
+  data = a.buyBoxes(
     data,
     1,
+    draft.boxesPerRepetition,
     toLocalDate(start),
     Array.from({ length: draft.boxesPerRepetition }, (_, index) => plusMonths(expiry, index)),
   )
@@ -28,5 +29,5 @@ export function tutorialSample(draft: PrescriptionDraft, settings: ReminderSetti
   }
   if (data.boxes[1]) data = a.refillPartial(data, data.boxes[1].id, lastRefill)
   data = a.logMiss(data, 'MISSED', now)
-  return a.orderRepetition(data, 1, toLocalDate(now))
+  return a.orderBoxes(data, 1, toLocalDate(now))
 }

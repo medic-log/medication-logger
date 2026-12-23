@@ -4,7 +4,7 @@ import { emptyData, type MedicationData } from '../data/MedicationData'
 import { MedicationRepository } from '../data/MedicationRepository'
 import type { MedicationStore } from '../data/MedicationStore'
 import { DEFAULT_REMINDER_SETTINGS, type MedicationMiss, type Refill, boxStatus } from '../data/models'
-import { D, draftOf } from '../data/testing'
+import { D, buyRepetition, draftOf } from '../data/testing'
 import { atTime, plusDays } from '../data/time'
 import { boxesUiState } from './boxes/boxesState'
 import type { ListFilter } from './components/ListFilter'
@@ -151,7 +151,7 @@ describe('prescriptions and boxes', () => {
   test('prescriptions filter hides finished ones, and the newest comes first', () => {
     repository.addPrescription(draft)
     repository.addPrescription({ ...draft, prescribedBy: 'Dr Second' })
-    repository.buyRepetition(1, [])
+    buyRepetition(repository, 1)
     expect(prescriptions('ACTIVE').items.map(it => it.prescription.id)).toEqual([2])
     const all = prescriptions('ALL')
     expect(all.items.map(it => it.prescription.id)).toEqual([2, 1])
@@ -160,8 +160,8 @@ describe('prescriptions and boxes', () => {
   })
 
   test('boxes filter shows only those in use, and all lists finished ones last', () => {
-    repository.addPrescription({ ...draft, pillsPerBox: 7, boxesPerRepetition: 3 })
-    repository.buyRepetition(1)
+    repository.addPrescription({ ...draft, pillsPerBox: 7, boxesPerRepetition: 3, boxesTotal: 3 })
+    buyRepetition(repository, 1)
     repository.refillWeekly(1)
     repository.saveAsExtra(2)
     expect(boxes('ACTIVE').items.map(it => it.box.id)).toEqual([3])
@@ -172,18 +172,18 @@ describe('prescriptions and boxes', () => {
 
   test('prescriptions sort by status, then newest first', () => {
     repository.addPrescription(draft)
-    repository.addPrescription({ ...draft, repetitionsTotal: 2 })
+    repository.addPrescription({ ...draft, boxesTotal: 2 })
     repository.addPrescription(draft)
     repository.addPrescription(draft)
     repository.addPrescription(draft)
-    repository.buyRepetition(1, [])
-    repository.buyRepetition(2, [])
-    repository.orderRepetition(3)
+    buyRepetition(repository, 1)
+    buyRepetition(repository, 2)
+    repository.orderBoxes(3)
     expect(prescriptions('ALL').items.map(it => it.prescription.id)).toEqual([3, 2, 5, 4, 1])
   })
 
   test('boxes sort by status, then oldest date, then number', () => {
-    const twoBoxes = { ...draft, boxesPerRepetition: 2 }
+    const twoBoxes = { ...draft, boxesPerRepetition: 2, boxesTotal: 2 }
     const data = new D()
       .addPrescription(twoBoxes, today)
       .addPrescription({ ...twoBoxes, pillsPerBox: 7 }, today)
@@ -200,15 +200,15 @@ describe('prescriptions and boxes', () => {
   })
 
   test('boxes extra filter shows only extra boxes', () => {
-    repository.addPrescription({ ...draft, pillsPerBox: 7, boxesPerRepetition: 3 })
-    repository.buyRepetition(1)
+    repository.addPrescription({ ...draft, pillsPerBox: 7, boxesPerRepetition: 3, boxesTotal: 3 })
+    buyRepetition(repository, 1)
     repository.saveAsExtra(2)
     expect(boxes('EXTRA').items.map(it => it.box.id)).toEqual([2])
   })
 
   test('box items hold their refills, and the pending amount lasts the lot until the next refill', () => {
-    repository.addPrescription({ ...draft, pillsPerBox: 4, boxesPerRepetition: 2 })
-    repository.buyRepetition(1)
+    repository.addPrescription({ ...draft, pillsPerBox: 4, boxesPerRepetition: 2, boxesTotal: 2 })
+    buyRepetition(repository, 1)
     // Monday noon, so six doses are left before Sunday's refill
     repository.refillWeekly(1)
     expect(boxes('ACTIVE').pendingRefillAmount).toBe(2)
@@ -222,7 +222,7 @@ describe('prescriptions and boxes', () => {
 describe('refills log', () => {
   test('refills log lists entries newest first, with box names, misses and the weekly lot', () => {
     repository.addPrescription(draft)
-    repository.buyRepetition(1)
+    buyRepetition(repository, 1)
     repository.refillWeekly(1)
     repository.refillWeekly(1)
     repository.logMiss('DELAYED')
@@ -236,7 +236,7 @@ describe('refills log', () => {
   })
 
   const partial = (id: number, amount: number, date = today): Refill =>
-    ({ id, boxId: 1, prescriptionId: 1, date, amount, amountRemaining: 0, isPartial: true })
+    ({ id, boxId: 1, prescriptionId: 1, date, time: '20:00', amount, amountRemaining: 0, notes: '' })
   const logOf = (refills: Refill[], misses: MedicationMiss[] = []) =>
     refillsUiState(emptyData({ refills, misses }), clock()).entries
   const ids = (entries: RefillLogEntry[]) => entries.map(entry =>
@@ -244,6 +244,10 @@ describe('refills log', () => {
   const keys = (entries: RefillLogEntry[]) =>
     entries.map(entry => (entry.type === 'group' ? entry.members.map(it => it.key) : [entry.key]))
   const missed = (id: number, date = today): MedicationMiss => ({ id, date, kind: 'MISSED', time: null })
+
+  test('refills on one day are in time order', () => {
+    expect(ids(logOf([{ ...partial(1, 3), time: '21:00' }, { ...partial(2, 3), time: '09:00' }]))).toEqual([[1], [2]])
+  })
 
   test('partial refills on one day that add up to a week are grouped, newest first', () => {
     expect(ids(logOf([partial(1, 2), partial(2, 2), partial(3, 3)]))).toEqual([[3, 2, 1]])
@@ -258,7 +262,7 @@ describe('refills log', () => {
   })
 
   test('a full refill between partial ones keeps them apart', () => {
-    const full: Refill = { id: 2, boxId: 1, prescriptionId: 1, date: today, amount: 7, amountRemaining: 0, isPartial: false }
+    const full: Refill = { id: 2, boxId: 1, prescriptionId: 1, date: today, time: '20:00', amount: 7, amountRemaining: 0, notes: '' }
     expect(ids(logOf([partial(1, 4), full, partial(3, 3)]))).toEqual([[3], [2], [1]])
   })
 
@@ -272,6 +276,10 @@ describe('refills log', () => {
 
   test('a missed dose joins the refill before it, on top', () => {
     expect(keys(logOf([partial(1, 7)], [missed(1, plusDays(today, 2))]))).toEqual([['miss-1', 'refill-1']])
+  })
+
+  test('a dose joins a refill made earlier on its day, before the pill time', () => {
+    expect(keys(logOf([{ ...partial(1, 7), time: '01:00' }], [missed(1)]))).toEqual([['miss-1', 'refill-1']])
   })
 
   test('a missed dose joins a group of refills', () => {
@@ -309,7 +317,7 @@ test('reminders state follows settings and data', () => {
   expect(remindersUiState(shown(), clock()).runOutDate).toBeNull()
   repository.addPrescription(draft)
   repository.updateReminderSettings({ ...DEFAULT_REMINDER_SETTINGS, isPickupEnabled: true, pickupDaysAfterOrder: 2 })
-  repository.orderRepetition(1)
+  repository.orderBoxes(1)
   const state = remindersUiState(shown(), clock())
   expect(state.settings.isPickupEnabled).toBe(true)
   expect(state.pickupDate).toBe(plusDays(today, 2))

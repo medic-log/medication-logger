@@ -1,15 +1,23 @@
 // Ported from app/src/test/.../data/MedicationDataTest.kt
 import { describe, expect, test } from 'vitest'
 import { D, draftOf } from './testing'
-import { boxStatus, boxesTotal, isPrescriptionActive, pillsPerRepetition, prescriptionPillsTotal } from './models'
+import { isPartial } from './MedicationData'
+import {
+  boxStatus,
+  isPrescriptionActive,
+  nextBoxCount,
+  pillsPerRepetition,
+  prescriptionPillsTotal,
+  prescriptionStatus,
+} from './models'
 import { atTime, plusDays, plusDaysTime, plusWeeks } from './time'
 
 const day1 = '2026-01-05'
 const day2 = '2026-02-05'
 // An hour after the default Sunday refill reminder, so a full week of doses is ahead
 const sunday = (week: number) => atTime(plusWeeks('2026-01-04', week), '21:00')
-const draft = (pillsPerBox = 30, boxesPerRepetition = 3, repetitionsTotal = 2) =>
-  draftOf('Test medication', 'Dr Test', 'Test Pharmacy', pillsPerBox, boxesPerRepetition, repetitionsTotal)
+const draft = (pillsPerBox = 30, boxesPerRepetition = 3, boxesTotal = 6) =>
+  draftOf('Test medication', 'Dr Test', 'Test Pharmacy', pillsPerBox, boxesPerRepetition, boxesTotal)
 const prescribed = new D().addPrescription(draft(), day1)
 const evening = (date: string) => atTime(date, '21:00')
 
@@ -17,18 +25,18 @@ describe('MedicationData', () => {
   test('new prescription is dated today, not started, with computed totals', () => {
     const [prescription] = prescribed.prescriptions
     expect(prescription.prescribedDate).toBe(day1)
-    expect(prescription.status).toBe('NOT_STARTED')
+    expect(prescriptionStatus(prescription)).toBe('NOT_STARTED')
     expect(pillsPerRepetition(prescription)).toBe(90)
-    expect(boxesTotal(prescription)).toBe(6)
+    expect(prescription.boxesTotal).toBe(6)
     expect(prescriptionPillsTotal(prescription)).toBe(180)
   })
 
   test('ordering sets the status without buying anything', () => {
-    const ordered = prescribed.orderRepetition(1, day1)
+    const ordered = prescribed.orderBoxes(1, day1)
     const [prescription] = ordered.prescriptions
-    expect(prescription.status).toBe('ORDERED')
+    expect(prescriptionStatus(prescription)).toBe('ORDERED')
     expect(prescription.orderedDate).toBe(day1)
-    expect(prescription.repetitionsBought).toBe(0)
+    expect(prescription.boxesBought).toBe(0)
     expect(ordered.boxes).toEqual([])
   })
 
@@ -42,22 +50,48 @@ describe('MedicationData', () => {
     expect(second.boxes[3].boughtDate).toBe(day2)
   })
 
-  test('buying updates dates, repetitions and status until finished', () => {
-    const first = prescribed.orderRepetition(1, day1).buyRepetition(1, day1)
+  test('buying one box numbers it after the boxes bought', () => {
+    const data = prescribed.buyRepetition(1, day1).buyBoxes(1, 1, day2, ['2030-01'])
+    expect(data.boxes.map(it => it.boxNumber)).toEqual([1, 2, 3, 4])
+    expect(data.boxes.at(-1)!.expiryDate).toBe('2030-01')
+    expect(data.prescriptions[0].boxesBought).toBe(4)
+  })
+
+  test('a repetition with fewer boxes left buys only those', () => {
+    const data = prescribed.buyRepetition(1, day1).buyBoxes(1, 1, day1)
+    expect(nextBoxCount(data.prescriptions[0])).toBe(2)
+    const finished = data.buyRepetition(1, day2)
+    expect(finished.boxes).toHaveLength(6)
+    expect(prescriptionStatus(finished.prescriptions[0])).toBe('FINISHED')
+  })
+
+  test('buying one box ends the order', () => {
+    const [prescription] = prescribed.orderBoxes(1, day1).buyBoxes(1, 1, day2).prescriptions
+    expect(prescription.orderedDate).toBeNull()
+    expect(prescriptionStatus(prescription)).toBe('IN_PROGRESS')
+  })
+
+  test('buying no boxes or more than are left changes nothing', () => {
+    expect(prescribed.buyBoxes(1, 0, day1).data).toBe(prescribed.data)
+    expect(prescribed.buyBoxes(1, 7, day1).data).toBe(prescribed.data)
+  })
+
+  test('buying updates dates, boxes bought and status until finished', () => {
+    const first = prescribed.orderBoxes(1, day1).buyRepetition(1, day1)
     expect(first.prescriptions[0]).toMatchObject({
-      status: 'IN_PROGRESS', repetitionsBought: 1, boughtFirstDate: day1, boughtLastDate: day1, orderedDate: null,
+      boxesBought: 3, boughtFirstDate: day1, boughtLastDate: day1, orderedDate: null,
     })
+    expect(prescriptionStatus(first.prescriptions[0])).toBe('IN_PROGRESS')
     const second = first.buyRepetition(1, day2)
-    expect(second.prescriptions[0]).toMatchObject({
-      status: 'FINISHED', repetitionsBought: 2, boughtFirstDate: day1, boughtLastDate: day2,
-    })
+    expect(second.prescriptions[0]).toMatchObject({ boxesBought: 6, boughtFirstDate: day1, boughtLastDate: day2 })
+    expect(prescriptionStatus(second.prescriptions[0])).toBe('FINISHED')
     expect(isPrescriptionActive(second.prescriptions[0])).toBe(false)
   })
 
   test("a finished prescription can't be ordered or bought again", () => {
     const finished = prescribed.buyRepetition(1, day1).buyRepetition(1, day1)
-    expect(finished.buyRepetition(1, day2).data).toEqual(finished.data)
-    expect(finished.orderRepetition(1, day2).data).toEqual(finished.data)
+    expect(finished.buyBoxes(1, 1, day2).data).toEqual(finished.data)
+    expect(finished.orderBoxes(1, day2).data).toEqual(finished.data)
   })
 
   test('refills follow the example in the concept', () => {
@@ -71,16 +105,17 @@ describe('MedicationData', () => {
     data = data.refillPartial(2, sunday(3))
     expect(data.pendingRefillAmount(sunday(3))).toBe(0)
     data = data.refillWeekly(2, sunday(4))
-    expect(data.refills.map(it => [it.amount, it.amountRemaining, it.isPartial])).toEqual([
+    expect(data.refills.map(it => [it.amount, it.amountRemaining, isPartial(it)])).toEqual([
       [7, 18, false], [7, 11, false], [7, 4, false], [4, 0, true], [3, 27, true], [7, 20, false],
     ])
     expect(data.refills.map(it => it.boxId)).toEqual([1, 1, 1, 1, 2, 2])
     expect(data.refills.map(it => it.prescriptionId)).toEqual([1, 1, 1, 1, 2, 2])
     expect(data.refills.at(-1)!.date).toBe(plusWeeks('2026-01-04', 4))
+    expect(data.refills.map(it => it.time)).toEqual(Array(6).fill('21:00'))
   })
 
   test('a partial refill from a nearly empty box leaves the rest pending', () => {
-    let data = new D().addPrescription(draft(4, 2, 2), day1).buyRepetition(1, day1).buyRepetition(1, day1)
+    let data = new D().addPrescription(draft(4, 2, 4), day1).buyRepetition(1, day1).buyRepetition(1, day1)
     data = data.refillWeekly(1, sunday(0)).refillPartial(2, sunday(0))
     expect(data.pendingRefillAmount(sunday(0))).toBe(0)
     // Box 2 has only one pill left, and box 3 four
@@ -96,6 +131,13 @@ describe('MedicationData', () => {
     expect(data.refillPartial(1, evening(day1)).data).toBe(data.data)
   })
 
+  test("a refill made before its day's pill time gives that pill", () => {
+    const early = prescribed.buyRepetition(1, day1).refillWeekly(1, atTime(day1, '01:00'))
+    const late = prescribed.buyRepetition(1, day1).refillWeekly(1, atTime(day1, '21:00'))
+    expect(early.lotPills(atTime(day1, '21:00'))).toBe(6)
+    expect(late.lotPills(atTime(day1, '21:00'))).toBe(7)
+  })
+
   test('the weekly lot loses a pill at each pill time and gets one back for a missed dose', () => {
     const refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
     const wednesday = plusDaysTime(sunday(0), 3)
@@ -109,7 +151,7 @@ describe('MedicationData', () => {
 
   test('a partial refill tops up the lot as counted now, after a missed dose', () => {
     let data = new D()
-      .addPrescription(draft(5, 2, 1), day1)
+      .addPrescription(draft(5, 2, 2), day1)
       .buyRepetition(1, day1)
       .refillWeekly(1, sunday(0))
       .logMiss('MISSED', plusDaysTime(sunday(0), 1))
@@ -189,22 +231,53 @@ describe('MedicationData', () => {
     const [edited] = prescribed.editPrescription({ ...prescription, prescribedBy: 'Dr Other', orderedDate: day2 })
       .prescriptions
     expect(edited.prescribedBy).toBe('Dr Other')
-    expect(edited.status).toBe('ORDERED')
+    expect(prescriptionStatus(edited)).toBe('ORDERED')
   })
 
-  test('a prescription with every repetition bought is finished and no longer ordered', () => {
-    const prescription = prescribed.prescriptions[0]
-    const [edited] = prescribed.editPrescription({
-      ...prescription, repetitionsBought: prescription.repetitionsTotal, orderedDate: day2,
-    }).prescriptions
-    expect(edited.status).toBe('FINISHED')
+  test('a prescription edited down to the boxes it has is finished and no longer ordered', () => {
+    const data = prescribed.buyBoxes(1, 3, day1)
+    const [edited] = data.editPrescription({ ...data.prescriptions[0], boxesTotal: 3, orderedDate: day2 }).prescriptions
+    expect(prescriptionStatus(edited)).toBe('FINISHED')
     expect(edited.orderedDate).toBeNull()
   })
 
-  test('an edit with more repetitions bought than in total changes nothing', () => {
-    const prescription = prescribed.prescriptions[0]
-    const edited = prescribed.editPrescription({ ...prescription, repetitionsBought: prescription.repetitionsTotal + 1 })
-    expect(edited.data).toBe(prescribed.data)
+  test('an edit with fewer boxes in total than it has changes nothing', () => {
+    const data = prescribed.buyBoxes(1, 3, day1)
+    expect(data.editPrescription({ ...data.prescriptions[0], boxesTotal: 2 }).data).toBe(data.data)
+  })
+
+  test("an edit can't change what follows from the boxes", () => {
+    const data = prescribed.buyBoxes(1, 3, day1)
+    const prescription = data.prescriptions[0]
+    const [edited] = data.editPrescription({
+      ...prescription, boxesBought: 5, boughtFirstDate: day2, boughtLastDate: day2, notes: 'Edited',
+    }).prescriptions
+    expect(edited).toEqual({ ...prescription, notes: 'Edited' })
+  })
+
+  test("deleting a box lowers its prescription's boxes bought and dates", () => {
+    const data = prescribed.buyBoxes(1, 1, day1).buyBoxes(1, 1, day2)
+    const [deleted] = data.deleteBox(2).prescriptions
+    expect(deleted.boxesBought).toBe(1)
+    expect(deleted.boughtLastDate).toBe(day1)
+  })
+
+  test("deleting a prescription's only box starts it again", () => {
+    const [deleted] = prescribed.buyBoxes(1, 1, day1).deleteBox(1).prescriptions
+    expect(prescriptionStatus(deleted)).toBe('NOT_STARTED')
+    expect(deleted.boughtFirstDate).toBeNull()
+  })
+
+  test("editing a box's bought date moves its prescription's dates", () => {
+    const data = prescribed.buyBoxes(1, 1, day1)
+    const [edited] = data.editBox({ ...data.boxes[0], boughtDate: day2 }).prescriptions
+    expect(edited.boughtFirstDate).toBe(day2)
+    expect(edited.boughtLastDate).toBe(day2)
+  })
+
+  test("boxes bought after one is deleted don't repeat a box number", () => {
+    const bought = prescribed.buyBoxes(1, 3, day1).deleteBox(1).buyBoxes(1, 1, day2)
+    expect(bought.boxes.map(it => it.boxNumber)).toEqual([2, 3, 4])
   })
 
   test('deleting a prescription deletes its boxes and refills only', () => {
@@ -271,14 +344,20 @@ describe('MedicationData', () => {
     expect(boxStatus(data.editBox({ ...data.boxes[0], pillsLeft: 0 }).boxes[0])).toBe('FINISHED')
   })
 
-  test('an extra box keeps its notes until it goes back to the inventory', () => {
-    const noted = refilled.saveAsExtra(1).setBoxNotes(1, ' For travel ')
+  test('a box keeps its notes, trimmed, as extra and back in the inventory', () => {
+    const noted = refilled.editBox({ ...refilled.boxes[0], notes: ' For travel ' })
     expect(noted.boxes[0].notes).toBe('For travel')
-    expect(noted.backToInventory(1).boxes[0].notes).toBe('')
+    const extra = noted.saveAsExtra(1)
+    expect(extra.boxes[0].notes).toBe('For travel')
+    expect(extra.backToInventory(1).boxes[0].notes).toBe('For travel')
   })
 
-  test("a box that isn't extra can't have notes", () => {
-    expect(refilled.setBoxNotes(1, 'For travel').data).toBe(refilled.data)
+  test('prescriptions and refills keep their notes, trimmed', () => {
+    const noted = refilled
+      .editPrescription({ ...refilled.prescriptions[0], notes: ' Take with food ' })
+      .editRefill({ ...refilled.refills[0], notes: ' Short week\n' })
+    expect(noted.prescriptions[0].notes).toBe('Take with food')
+    expect(noted.refills[0].notes).toBe('Short week')
   })
 
   test('deleting a box deletes its refills', () => {
@@ -300,30 +379,38 @@ describe('MedicationData', () => {
     expect(data.deleteRefill(first.id).refills).toEqual(data.refills.slice(1))
   })
 
-  test("changing a refill's pills left moves pills, and later refills follow", () => {
+  test("changing a refill's amount moves the difference, and its box's refills follow", () => {
     const pillsBefore = refilled.boxes[0].pillsLeft
-    const first = refilled.refills[0]
-    const edited = refilled.editRefill({ ...first, amountRemaining: first.amountRemaining - 2 })
-    expect(edited.boxes[0].pillsLeft).toBe(pillsBefore - 2)
-    expect(edited.refills[0].amountRemaining).toBe(first.amountRemaining - 2)
-    expect(edited.refills.at(-1)!.amountRemaining).toBe(refilled.refills.at(-1)!.amountRemaining - 2)
+    const [first, second] = refilled.refills
+    const edited = refilled.editRefill({ ...first, amount: first.amount - 2 })
+    expect(edited.boxes[0].pillsLeft).toBe(pillsBefore + 2)
+    expect(edited.refills[0].amountRemaining).toBe(first.amountRemaining + 2)
+    expect(edited.refills.at(-1)!.amountRemaining).toBe(second.amountRemaining + 2)
   })
 
-  test("changing only a refill's amount leaves its box alone", () => {
-    const first = refilled.refills[0]
-    const edited = refilled.editRefill({ ...first, amount: first.amount - 1 })
-    expect(edited.refills[0].amount).toBe(first.amount - 1)
-    expect(edited.boxes).toEqual(refilled.boxes)
-  })
-
-  test("a refill's pills left can't leave its box outside its limits", () => {
-    const first = refilled.refills[0]
+  test("changing a refill's amount keeps pills its box lost", () => {
     const box = refilled.boxes[0]
-    const tooFew = first.amountRemaining - box.pillsLeft - 1
-    const tooMany = first.amountRemaining + box.pillsTotal - box.pillsLeft + 1
-    expect(refilled.editRefill({ ...first, amountRemaining: tooFew }).data).toBe(refilled.data)
-    expect(refilled.editRefill({ ...first, amountRemaining: tooMany }).data).toBe(refilled.data)
-    expect(refilled.editRefill({ ...first, amountRemaining: -1 }).data).toBe(refilled.data)
+    const lost = refilled.editBox({ ...box, pillsLeft: box.pillsLeft - 3 })
+    const first = lost.refills[0]
+    const edited = lost.editRefill({ ...first, amount: first.amount + 1 })
+    expect(edited.boxes[0].pillsLeft).toBe(box.pillsLeft - 4)
+    expect(edited.refills.at(-1)!.amountRemaining).toBe(box.pillsLeft - 4)
+  })
+
+  test("an edit can't change what's left after a refill", () => {
+    const first = refilled.refills[0]
+    expect(refilled.editRefill({ ...first, amountRemaining: 0 }).data).toEqual(refilled.data)
+  })
+
+  test("an edit changes a refill's time", () => {
+    const first = refilled.refills[0]
+    expect(refilled.editRefill({ ...first, time: '01:00' }).refills[0].time).toBe('01:00')
+  })
+
+  test("a refill is partial when it has less than a week's pills", () => {
+    const first = refilled.refills[0]
+    expect(isPartial(first)).toBe(false)
+    expect(isPartial(refilled.editRefill({ ...first, amount: 6 }).refills[0])).toBe(true)
   })
 
   test("a refill can't be edited to more pills than its box has", () => {
@@ -341,11 +428,16 @@ describe('MedicationData', () => {
     expect(deleted.refills[0].amountRemaining).toBe(refilled.refills.at(-1)!.amountRemaining + first.amount)
   })
 
-  test('refills follow date order once a date is edited', () => {
+  test("moving a refill's date counts what's left after each in the new order", () => {
     const [first, second] = refilled.refills
     const moved = refilled.editRefill({ ...second, date: '2026-01-04' })
-    const deleted = moved.deleteRefill(first.id)
-    expect(deleted.refills[0].amountRemaining).toBe(second.amountRemaining)
+    expect(moved.refills.map(it => it.amountRemaining)).toEqual([second.amountRemaining, first.amountRemaining])
+  })
+
+  test("moving a refill's time counts what's left after each in the new order", () => {
+    const [first, second] = refilled.refills
+    const moved = refilled.editRefill({ ...second, date: first.date, time: '20:00' })
+    expect(moved.refills.map(it => it.amountRemaining)).toEqual([second.amountRemaining, first.amountRemaining])
   })
 
   test('a miss can be edited and deleted', () => {

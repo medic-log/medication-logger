@@ -64,13 +64,16 @@ private fun MedicationData.toJson() = recordsToJson()
     .put("isTutorialDone", isTutorialDone)
     .put("dateStyle", dateStyle.name)
 
-private fun JSONObject.toMedicationData() = toRecords().copy(
-    reminderSettings = getJSONObject("reminderSettings").toReminderSettings(),
-    // Files saved before the tutorial existed show it once too
-    isTutorialDone = optBoolean("isTutorialDone", false),
-    // Files saved before the date style could be chosen show year-month-day, as the app did then
-    dateStyle = DateStyle.entries.find { it.name == optString("dateStyle") } ?: DateStyle.YEAR_MONTH_DAY,
-)
+private fun JSONObject.toMedicationData(): MedicationData {
+    val reminderSettings = getJSONObject("reminderSettings").toReminderSettings()
+    return toRecords(reminderSettings.refillTime).copy(
+        reminderSettings = reminderSettings,
+        // Files saved before the tutorial existed show it once too
+        isTutorialDone = optBoolean("isTutorialDone", false),
+        // Files saved before the date style could be chosen show year-month-day, as the app did then
+        dateStyle = DateStyle.entries.find { it.name == optString("dateStyle") } ?: DateStyle.YEAR_MONTH_DAY,
+    )
+}
 
 /** The prescriptions, boxes, refills and misses alone, as the file and exports hold them. */
 internal fun MedicationData.recordsToJson(): JSONObject = JSONObject()
@@ -79,13 +82,17 @@ internal fun MedicationData.recordsToJson(): JSONObject = JSONObject()
     .put("refills", refills.toJsonArray { it.toJson() })
     .put("misses", misses.toJsonArray { it.toJson() })
 
-/** Reads what [recordsToJson] writes, with everything else at its default. */
-internal fun JSONObject.toRecords() = MedicationData(
+/**
+ * Reads what [recordsToJson] writes, with everything else at its default. What follows from the boxes is worked out
+ * again, as older files stored it and hand-edited ones can disagree. Refills saved before they had a time are given
+ * [refillTime], the refill time in Settings, and keep it from the next save on.
+ */
+internal fun JSONObject.toRecords(refillTime: LocalTime) = MedicationData(
     prescriptions = getJSONArray("prescriptions").map { it.toPrescription() },
     boxes = getJSONArray("boxes").map { it.toBox() },
-    refills = getJSONArray("refills").map { it.toRefill() },
+    refills = getJSONArray("refills").map { it.toRefill(refillTime) },
     misses = getJSONArray("misses").map { it.toMiss() },
-)
+).withPrescriptionTotals()
 
 private const val YEAR_MONTH_LENGTH = 7
 
@@ -99,29 +106,28 @@ private fun Prescription.toJson() = JSONObject()
     .put("pharmacy", pharmacy)
     .put("pillsPerBox", pillsPerBox)
     .put("boxesPerRepetition", boxesPerRepetition)
-    .put("repetitionsTotal", repetitionsTotal)
-    .put("status", status.name)
+    .put("boxesTotal", boxesTotal)
     .put("orderedDate", orderedDate?.toString())
-    .put("boughtFirstDate", boughtFirstDate?.toString())
-    .put("boughtLastDate", boughtLastDate?.toString())
-    .put("repetitionsBought", repetitionsBought)
+    .put("notes", notes)
 
-private fun JSONObject.toPrescription() = Prescription(
-    id = getLong("id"),
-    // Files and exports from before it was added don't have it
-    medication = optString("medication"),
-    prescribedDate = LocalDate.parse(getString("prescribedDate")),
-    prescribedBy = getString("prescribedBy"),
-    pharmacy = getString("pharmacy"),
-    pillsPerBox = getInt("pillsPerBox"),
-    boxesPerRepetition = getInt("boxesPerRepetition"),
-    repetitionsTotal = getInt("repetitionsTotal"),
-    status = Prescription.Status.valueOf(getString("status")),
-    orderedDate = dateOrNull("orderedDate"),
-    boughtFirstDate = dateOrNull("boughtFirstDate"),
-    boughtLastDate = dateOrNull("boughtLastDate"),
-    repetitionsBought = getInt("repetitionsBought"),
-)
+private fun JSONObject.toPrescription(): Prescription {
+    val boxesPerRepetition = getInt("boxesPerRepetition")
+    return Prescription(
+        id = getLong("id"),
+        // Files and exports from before it was added don't have it
+        medication = optString("medication"),
+        prescribedDate = LocalDate.parse(getString("prescribedDate")),
+        prescribedBy = getString("prescribedBy"),
+        pharmacy = getString("pharmacy"),
+        pillsPerBox = getInt("pillsPerBox"),
+        boxesPerRepetition = boxesPerRepetition,
+        // Files saved before boxes were counted have whole repetitions instead
+        boxesTotal = if (has("boxesTotal")) getInt("boxesTotal") else getInt("repetitionsTotal") * boxesPerRepetition,
+        orderedDate = dateOrNull("orderedDate"),
+        // Files saved before notes existed don't have them
+        notes = optString("notes", ""),
+    )
+}
 
 private fun Box.toJson() = JSONObject()
     .put("id", id)
@@ -154,18 +160,21 @@ private fun Refill.toJson() = JSONObject()
     .put("boxId", boxId)
     .put("prescriptionId", prescriptionId)
     .put("date", date.toString())
+    .put("time", time.toString())
     .put("amount", amount)
     .put("amountRemaining", amountRemaining)
-    .put("isPartial", isPartial)
+    .put("notes", notes)
 
-private fun JSONObject.toRefill() = Refill(
+private fun JSONObject.toRefill(defaultTime: LocalTime) = Refill(
     id = getLong("id"),
     boxId = longOrNull("boxId"),
     prescriptionId = longOrNull("prescriptionId"),
     date = LocalDate.parse(getString("date")),
+    time = if (has("time")) LocalTime.parse(getString("time")) else defaultTime,
     amount = getInt("amount"),
     amountRemaining = getInt("amountRemaining"),
-    isPartial = getBoolean("isPartial"),
+    // Files saved before notes existed don't have them
+    notes = optString("notes", ""),
 )
 
 private fun JSONObject.longOrNull(name: String) = if (isNull(name)) null else getLong(name)

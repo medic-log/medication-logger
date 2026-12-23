@@ -48,8 +48,10 @@ import com.mediclog.medicationlogger.data.MedicationMiss
 import com.mediclog.medicationlogger.data.Refill
 import com.mediclog.medicationlogger.displayName
 import com.mediclog.medicationlogger.displayText
+import com.mediclog.medicationlogger.shortName
 import com.mediclog.medicationlogger.ui.AppViewModelProvider
 import com.mediclog.medicationlogger.ui.components.LinkIconButton
+import com.mediclog.medicationlogger.ui.components.NotesText
 import com.mediclog.medicationlogger.ui.components.RecordCard
 import com.mediclog.medicationlogger.ui.components.TimePickerDialog
 import com.mediclog.medicationlogger.ui.components.TutorialTarget
@@ -178,7 +180,7 @@ fun RefillsScreen(
         is RefillLogEntry.RefillEntry -> EditRefillDialog(
             refill = entry.refill,
             maxAmount = entry.maxAmount,
-            leftRange = entry.leftRange,
+            hasBox = entry.box != null,
             onSave = { updated ->
                 onEditRefill(updated)
                 editingKey = null
@@ -304,7 +306,7 @@ private fun RefillCard(
     RecordCard(modifier = modifier, onEdit = onEdit, shape = shape) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = refill.date.displayText(),
+                text = "${refill.date.displayText()} ${refill.time} (${refill.date.dayOfWeek.shortName()})",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -345,6 +347,7 @@ private fun RefillCard(
                 label = entry.box?.boxNumber?.let { stringResource(R.string.link_box_number, it) },
             )
         }
+        if (refill.notes.isNotEmpty()) NotesText(refill.notes)
     }
 }
 
@@ -427,8 +430,8 @@ private fun RefillsScreenPreview() {
                 RefillLogEntry.MissEntry(MedicationMiss(1, date, MedicationMiss.Kind.DELAYED, LocalTime.of(10, 30))),
                 RefillLogEntry.RefillGroupEntry(
                     listOf(
-                        RefillLogEntry.RefillEntry(Refill(2, 2, 1, date, 3, 27, true), Box(2, 1, 2, date, 27, 30), 3, 0..30),
-                        RefillLogEntry.RefillEntry(Refill(1, 1, 1, date, 4, 0, true), Box(1, 1, 1, date, 0, 30), 4, 0..25),
+                        RefillLogEntry.RefillEntry(Refill(2, 2, 1, date, LocalTime.of(20, 0), 3, 27), Box(2, 1, 2, date, 27, 30), 3),
+                        RefillLogEntry.RefillEntry(Refill(1, 1, 1, date, LocalTime.of(19, 30), 4, 0), Box(1, 1, 1, date, 0, 30), 4),
                     ),
                     listOf(RefillLogEntry.MissEntry(MedicationMiss(2, date, MedicationMiss.Kind.MISSED))),
                 ),

@@ -67,7 +67,7 @@ class ReminderNotifier(private val context: Context) {
         ReminderKind.RUN_OUT -> ReminderCalculator.boughtPillsRunOutDate(data, now)?.let { date ->
             context.getString(
                 if (data.prescriptions.any { it.canBuy }) {
-                    R.string.reminders_notification_run_out_repetition_text
+                    R.string.reminders_notification_run_out_buy_text
                 } else {
                     R.string.reminders_notification_run_out_text
                 },

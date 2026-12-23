@@ -24,18 +24,23 @@ data class MedicationData(
 ) {
     /**
      * Pills in the weekly lot at [now], counted from the first refill: refills add their pills and missed doses one,
-     * and each day's pill time takes one. Records have only a date, so they count as made after that day's pill.
+     * and each day's pill time takes one. A refill counts before its day's pill when its time is earlier; a missed
+     * dose, which has no time, counts after it.
      */
     fun lotPills(now: LocalDateTime): Int {
         val firstDay = refills.minOfOrNull { it.date } ?: return 0
         val today = now.toLocalDate()
-        val addedByDay = (refills.map { it.date to it.amount } + misses.filter { it.isMissed }.map { it.date to 1 })
+        val pillTime = reminderSettings.pillTime
+        val (beforePill, afterPill) = refills.partition { it.time < pillTime }
+        val addedBeforePill = beforePill.groupBy({ it.date }, { it.amount })
+        val addedAfterPill = (afterPill.map { it.date to it.amount } + misses.filter { it.isMissed }.map { it.date to 1 })
             .groupBy({ it.first }, { it.second })
         var pills = 0
         var day = firstDay
         while (day <= today) {
-            if (!day.atTime(reminderSettings.pillTime).isAfter(now)) pills = (pills - 1).coerceAtLeast(0)
-            pills += addedByDay[day]?.sum() ?: 0
+            pills += addedBeforePill[day]?.sum() ?: 0
+            if (!day.atTime(pillTime).isAfter(now)) pills = (pills - 1).coerceAtLeast(0)
+            pills += addedAfterPill[day]?.sum() ?: 0
             day = day.plusDays(1)
         }
         return pills
@@ -52,6 +57,10 @@ data class MedicationData(
         return (doses - lotPills(now)).coerceAtLeast(0)
     }
 
+    /** The number the next box bought with a prescription gets: one after its highest, so none repeats. */
+    fun nextBoxNumber(prescriptionId: Long): Int =
+        (boxes.filter { it.prescriptionId == prescriptionId }.maxOfOrNull { it.boxNumber } ?: 0) + 1
+
     fun addPrescription(draft: PrescriptionDraft, today: LocalDate): MedicationData = copy(
         prescriptions = prescriptions + Prescription(
             id = (prescriptions.maxOfOrNull { it.id } ?: 0) + 1,
@@ -61,57 +70,50 @@ data class MedicationData(
             pharmacy = draft.pharmacy,
             pillsPerBox = draft.pillsPerBox,
             boxesPerRepetition = draft.boxesPerRepetition,
-            repetitionsTotal = draft.repetitionsTotal,
+            boxesTotal = draft.boxesTotal,
         ),
     )
 
-    fun orderRepetition(prescriptionId: Long, today: LocalDate): MedicationData {
+    fun orderBoxes(prescriptionId: Long, today: LocalDate): MedicationData {
         val prescription = prescriptions.find { it.id == prescriptionId } ?: return this
         if (!prescription.canOrder) return this
-        return withPrescription(prescription.copy(status = Prescription.Status.ORDERED, orderedDate = today))
+        return withPrescription(prescription.copy(orderedDate = today))
     }
 
-    /** Buys a repetition's boxes, each with its date from [expiryDates]. */
-    fun buyRepetition(
+    /** Buys [count] of the boxes left, each with its date from [expiryDates], which ends any order. */
+    fun buyBoxes(
         prescriptionId: Long,
+        count: Int,
         today: LocalDate,
         expiryDates: List<YearMonth> = emptyList(),
     ): MedicationData {
         val prescription = prescriptions.find { it.id == prescriptionId } ?: return this
-        if (!prescription.canBuy) return this
+        if (count !in 1..prescription.boxesLeft) return this
         val firstBoxId = (boxes.maxOfOrNull { it.id } ?: 0) + 1
-        val newBoxes = List(prescription.boxesPerRepetition) { index ->
+        val firstBoxNumber = nextBoxNumber(prescription.id)
+        val newBoxes = List(count) { index ->
             Box(
                 id = firstBoxId + index,
                 prescriptionId = prescription.id,
-                boxNumber = prescription.nextBoxNumber + index,
+                boxNumber = firstBoxNumber + index,
                 boughtDate = today,
                 pillsLeft = prescription.pillsPerBox,
                 pillsTotal = prescription.pillsPerBox,
                 expiryDate = expiryDates.getOrNull(index),
             )
         }
-        val repetitionsBought = prescription.repetitionsBought + 1
-        val isFinished = repetitionsBought == prescription.repetitionsTotal
-        return copy(boxes = boxes + newBoxes).withPrescription(
-            prescription.copy(
-                status = if (isFinished) Prescription.Status.FINISHED else Prescription.Status.IN_PROGRESS,
-                orderedDate = null,
-                boughtFirstDate = prescription.boughtFirstDate ?: today,
-                boughtLastDate = today,
-                repetitionsBought = repetitionsBought,
-            ),
-        )
+        return copy(boxes = boxes + newBoxes).withPrescription(prescription.copy(orderedDate = null))
+            .withPrescriptionTotals()
     }
 
     fun refillWeekly(boxId: Long, now: LocalDateTime): MedicationData {
         val box = boxes.find { it.id == boxId } ?: return this
-        return refill(box, wanted = PILLS_PER_WEEK, isPartial = box.pillsLeft < PILLS_PER_WEEK, now = now)
+        return refill(box, wanted = PILLS_PER_WEEK, now = now)
     }
 
     fun refillPartial(boxId: Long, now: LocalDateTime): MedicationData {
         val box = boxes.find { it.id == boxId } ?: return this
-        return refill(box, wanted = pendingRefillAmount(now), isPartial = true, now = now)
+        return refill(box, wanted = pendingRefillAmount(now), now = now)
     }
 
     fun saveAsExtra(boxId: Long): MedicationData {
@@ -119,15 +121,9 @@ data class MedicationData(
         return if (box.canSaveAsExtra) withBox(box.copy(isExtra = true)) else this
     }
 
-    /** Sets the notes of an extra box; other boxes can't have notes. */
-    fun setBoxNotes(boxId: Long, notes: String): MedicationData {
-        val box = boxes.find { it.id == boxId } ?: return this
-        return if (box.isExtra) withBox(box.copy(notes = notes.trim())) else this
-    }
-
     fun backToInventory(boxId: Long): MedicationData {
         val box = boxes.find { it.id == boxId } ?: return this
-        return withBox(box.copy(isExtra = false, notes = ""))
+        return withBox(box.copy(isExtra = false))
     }
 
     /**
@@ -143,7 +139,10 @@ data class MedicationData(
         ),
     )
 
-    /** Replaces a prescription's fields. Its status follows from them, and its boxes stay as they are. */
+    /**
+     * Replaces a prescription's fields, except what follows from its boxes, which stay as they are.
+     * It needs at least as many boxes in total as it has.
+     */
     fun editPrescription(updated: Prescription): MedicationData {
         val isValid = prescriptions.any { it.id == updated.id } &&
             updated.medication.isNotBlank() &&
@@ -151,22 +150,9 @@ data class MedicationData(
             updated.pharmacy.isNotBlank() &&
             updated.pillsPerBox > 0 &&
             updated.boxesPerRepetition > 0 &&
-            updated.repetitionsTotal > 0 &&
-            updated.repetitionsBought in 0..updated.repetitionsTotal
+            updated.boxesTotal >= maxOf(1, boxes.count { it.prescriptionId == updated.id })
         if (!isValid) return this
-        val isFinished = updated.repetitionsBought == updated.repetitionsTotal
-        val orderedDate = updated.orderedDate.takeUnless { isFinished }
-        return withPrescription(
-            updated.copy(
-                orderedDate = orderedDate,
-                status = when {
-                    isFinished -> Prescription.Status.FINISHED
-                    orderedDate != null -> Prescription.Status.ORDERED
-                    updated.repetitionsBought > 0 -> Prescription.Status.IN_PROGRESS
-                    else -> Prescription.Status.NOT_STARTED
-                },
-            ),
-        )
+        return withPrescription(updated.copy(notes = updated.notes.trim())).withPrescriptionTotals()
     }
 
     /**
@@ -197,8 +183,8 @@ data class MedicationData(
             updated.pillsTotal > 0 &&
             updated.pillsLeft in 0..updated.pillsTotal
         if (!isValid) return this
-        val isExtra = updated.isExtra && updated.pillsLeft > 0
-        return withBox(updated.copy(isExtra = isExtra, notes = if (isExtra) updated.notes.trim() else ""))
+        return withBox(updated.copy(isExtra = updated.isExtra && updated.pillsLeft > 0, notes = updated.notes.trim()))
+            .withPrescriptionTotals()
     }
 
     /** Deletes a box with its refills, or with [keepRefills] only the box, and the refills lose their link to it. */
@@ -209,34 +195,27 @@ data class MedicationData(
         } else {
             refills.filterNot { it.boxId == boxId }
         },
-    )
+    ).withPrescriptionTotals()
 
     /**
-     * Replaces a refill's date, amount, pills left and partial flag.
-     * A change in pills left moves pills to or from its box, and later refills follow.
+     * Replaces a refill's date, amount and notes; what's left after it follows from them.
+     * A change in amount moves pills to or from its box, which can't give more than it has.
      */
     fun editRefill(updated: Refill): MedicationData {
         val refill = refills.find { it.id == updated.id } ?: return this
         val extraPills = updated.amount - refill.amount
         val box = boxes.find { it.id == refill.boxId }
-        val leftChange = updated.amountRemaining - refill.amountRemaining
-        val isValid = updated.amount >= 1 && updated.amountRemaining >= 0 &&
-            (box == null || (extraPills <= box.pillsLeft && box.pillsLeft + leftChange in 0..box.pillsTotal))
+        val isValid = updated.amount >= 1 && (box == null || extraPills <= box.pillsLeft)
         if (!isValid) return this
-        val edited = refill.copy(
-            date = updated.date,
-            amount = updated.amount,
-            amountRemaining = updated.amountRemaining,
-            isPartial = updated.isPartial,
-        )
+        val edited = refill.copy(date = updated.date, time = updated.time, amount = updated.amount, notes = updated.notes.trim())
         return copy(refills = refills.map { if (it.id == refill.id) edited else it })
-            .takingPills(edited, -leftChange)
+            .takingPills(refill.boxId, extraPills)
     }
 
     /** Deletes a refill, and its pills go back to its box. */
     fun deleteRefill(refillId: Long): MedicationData {
         val refill = refills.find { it.id == refillId } ?: return this
-        return copy(refills = refills - refill).takingPills(refill, -refill.amount)
+        return copy(refills = refills - refill).takingPills(refill.boxId, -refill.amount)
     }
 
     fun editMiss(updated: MedicationMiss): MedicationData =
@@ -247,30 +226,47 @@ data class MedicationData(
     /** Marks the tutorial as seen, so it no longer opens on its own. */
     fun finishTutorial(): MedicationData = copy(isTutorialDone = true)
 
-    // Later refills recorded how many pills were left after them, so they change along with the box.
-    // Later by date, then id, as an edited date can put a refill out of id order.
-    private fun takingPills(refill: Refill, pills: Int) = copy(
-        boxes = boxes.map { box ->
-            if (box.id == refill.boxId) {
-                val pillsLeft = (box.pillsLeft - pills).coerceIn(0, box.pillsTotal)
-                // Full again means not started again, so its next first refill opens it anew
-                box.copy(pillsLeft = pillsLeft, openDate = box.openDate.takeIf { pillsLeft < box.pillsTotal })
-            } else {
-                box
-            }
-        },
-        refills = refills.map { later ->
-            if (refill.boxId != null && later.boxId == refill.boxId &&
-                compareValuesBy(later, refill, { it.date }, { it.id }) > 0
-            ) {
-                later.copy(amountRemaining = (later.amountRemaining - pills).coerceAtLeast(0))
-            } else {
-                later
-            }
-        },
-    )
+    /**
+     * Takes [pills] more from a box (gives them back when negative), keeping any hand correction of its pills left.
+     * Its refills' pills left are then counted back from the box: the last one's are the box's, and each earlier
+     * one's are the next one's plus that one's amount. By date, time, then id, as an edit can reorder them.
+     */
+    private fun takingPills(boxId: Long?, pills: Int): MedicationData {
+        val box = boxes.find { it.id == boxId } ?: return this
+        val pillsLeft = (box.pillsLeft - pills).coerceIn(0, box.pillsTotal)
+        var remaining = pillsLeft
+        val remainingById = refills.filter { it.boxId == box.id }
+            .sortedWith(compareByDescending<Refill> { it.date }.thenByDescending { it.time }.thenByDescending { it.id })
+            .associate { refill -> refill.id to remaining.also { remaining += refill.amount } }
+        // Full again means not started again, so its next first refill opens it anew
+        val openDate = box.openDate.takeIf { pillsLeft < box.pillsTotal }
+        return copy(
+            refills = refills.map { refill ->
+                remainingById[refill.id]?.let { refill.copy(amountRemaining = it) } ?: refill
+            },
+        ).withBox(box.copy(pillsLeft = pillsLeft, openDate = openDate))
+    }
 
-    private fun refill(box: Box, wanted: Int, isPartial: Boolean, now: LocalDateTime): MedicationData {
+    /**
+     * Sets what follows from each prescription's boxes: how many it has and their first and last bought dates.
+     * A prescription with every box bought has nothing left on order.
+     */
+    fun withPrescriptionTotals(): MedicationData {
+        val boxesByPrescription = boxes.groupBy { it.prescriptionId }
+        return copy(
+            prescriptions = prescriptions.map { prescription ->
+                val bought = boxesByPrescription[prescription.id].orEmpty()
+                val totals = prescription.copy(
+                    boxesBought = bought.size,
+                    boughtFirstDate = bought.minOfOrNull { it.boughtDate },
+                    boughtLastDate = bought.maxOfOrNull { it.boughtDate },
+                )
+                totals.copy(orderedDate = totals.orderedDate.takeUnless { totals.boxesLeft <= 0 })
+            },
+        )
+    }
+
+    private fun refill(box: Box, wanted: Int, now: LocalDateTime): MedicationData {
         val today = now.toLocalDate()
         val amount = minOf(wanted, box.pillsLeft)
         if (!box.canRefill || amount == 0) return this
@@ -280,9 +276,9 @@ data class MedicationData(
             boxId = box.id,
             prescriptionId = box.prescriptionId,
             date = today,
+            time = now.toLocalTime().truncatedTo(ChronoUnit.MINUTES),
             amount = amount,
             amountRemaining = pillsLeft,
-            isPartial = isPartial,
         )
         val openDate = box.openDate ?: today.takeIf { box.pillsLeft == box.pillsTotal }
         return copy(refills = refills + refill).withBox(box.copy(pillsLeft = pillsLeft, openDate = openDate))

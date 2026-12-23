@@ -5,7 +5,10 @@ import type { DayOfWeek, LocalDate, LocalTime, UtcOffset, YearMonth } from './ti
 /** Where the prescription is in its life, from nothing bought to everything bought. */
 export type PrescriptionStatus = 'NOT_STARTED' | 'ORDERED' | 'IN_PROGRESS' | 'FINISHED'
 
-/** A prescription, bought in repetitions of boxes. */
+/**
+ * A prescription of boxesTotal boxes, bought one at a time or a repetition of boxesPerRepetition at once,
+ * with the user's notes. boxesBought and the bought dates follow from its boxes (MedicationData keeps them so).
+ */
 export interface Prescription {
   id: number
   medication: string
@@ -14,22 +17,29 @@ export interface Prescription {
   pharmacy: string
   pillsPerBox: number
   boxesPerRepetition: number
-  repetitionsTotal: number
-  status: PrescriptionStatus
+  boxesTotal: number
   orderedDate: LocalDate | null
   boughtFirstDate: LocalDate | null
   boughtLastDate: LocalDate | null
-  repetitionsBought: number
+  boxesBought: number
+  notes: string
+}
+
+export function prescriptionStatus(p: Prescription): PrescriptionStatus {
+  if (p.boxesBought === p.boxesTotal) return 'FINISHED'
+  if (p.orderedDate !== null) return 'ORDERED'
+  if (p.boxesBought > 0) return 'IN_PROGRESS'
+  return 'NOT_STARTED'
 }
 
 export const pillsPerRepetition = (p: Prescription) => p.pillsPerBox * p.boxesPerRepetition
-export const boxesTotal = (p: Prescription) => p.boxesPerRepetition * p.repetitionsTotal
-export const prescriptionPillsTotal = (p: Prescription) => pillsPerRepetition(p) * p.repetitionsTotal
-export const repetitionsLeft = (p: Prescription) => p.repetitionsTotal - p.repetitionsBought
-export const isPrescriptionActive = (p: Prescription) => p.status !== 'FINISHED'
-export const canOrder = (p: Prescription) => repetitionsLeft(p) > 0 && p.status !== 'ORDERED'
-export const nextBoxNumber = (p: Prescription) => p.repetitionsBought * p.boxesPerRepetition + 1
-export const canBuy = (p: Prescription) => repetitionsLeft(p) > 0
+export const prescriptionPillsTotal = (p: Prescription) => p.pillsPerBox * p.boxesTotal
+export const boxesLeft = (p: Prescription) => p.boxesTotal - p.boxesBought
+/** Boxes a repetition buys: a full one, or the boxes left when fewer are. */
+export const nextBoxCount = (p: Prescription) => Math.min(p.boxesPerRepetition, boxesLeft(p))
+export const isPrescriptionActive = (p: Prescription) => prescriptionStatus(p) !== 'FINISHED'
+export const canOrder = (p: Prescription) => boxesLeft(p) > 0 && prescriptionStatus(p) !== 'ORDERED'
+export const canBuy = (p: Prescription) => boxesLeft(p) > 0
 
 /** What the user enters for a new prescription. */
 export interface PrescriptionDraft {
@@ -38,7 +48,7 @@ export interface PrescriptionDraft {
   pharmacy: string
   pillsPerBox: number
   boxesPerRepetition: number
-  repetitionsTotal: number
+  boxesTotal: number
 }
 
 /** How much of the box is used, or that it's saved as extra. */
@@ -46,7 +56,7 @@ export type BoxStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'FINISHED' | 'EXTRA'
 
 /**
  * A box of pills bought with a prescription; prescriptionId is null once that's deleted.
- * Notes say what an extra box is kept for, and are cleared when it goes back to the inventory.
+ * Notes are the user's, such as what an extra box is kept for.
  */
 export interface Box {
   id: number
@@ -73,15 +83,19 @@ export const isBoxActive = (box: Box) => ['NOT_STARTED', 'IN_PROGRESS'].includes
 export const canRefill = isBoxActive
 export const canSaveAsExtra = isBoxActive
 
-/** Pills moved from a box for the week's doses; a link is null once what it points to is deleted. */
+/**
+ * Pills moved from a box for the week's doses on date at time, with the user's notes;
+ * a link is null once what it points to is deleted.
+ */
 export interface Refill {
   id: number
   boxId: number | null
   prescriptionId: number | null
   date: LocalDate
+  time: LocalTime
   amount: number
   amountRemaining: number
-  isPartial: boolean
+  notes: string
 }
 
 /** What went wrong with the dose. */

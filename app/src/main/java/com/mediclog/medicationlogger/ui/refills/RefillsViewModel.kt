@@ -23,15 +23,11 @@ sealed interface RefillLogEntry {
     val key: String
     val date: LocalDate
 
-    /**
-     * A refill, the box it came from, and the most it could be edited up to.
-     * [leftRange] is what its pills left can be edited to while its box stays valid; null without a box.
-     */
+    /** A refill, the box it came from, and the most it could be edited up to. */
     data class RefillEntry(
         val refill: Refill,
         val box: Box?,
         val maxAmount: Int,
-        val leftRange: IntRange?,
     ) : RefillLogEntry {
         override val key get() = "refill-${refill.id}"
         override val date get() = refill.date
@@ -81,22 +77,18 @@ class RefillsViewModel(private val repository: MedicationRepository, private val
 
     private fun toUiState(data: MedicationData): RefillsUiState {
         val boxes = data.boxes.associateBy { it.id }
-        // By date, then id, as an edited date can put a refill out of id order, and grouping follows the days
-        val refills = data.refills.sortedWith(compareBy({ it.date }, { it.id })).map { refill ->
+        // By date, time, then id, as an edited date can put a refill out of id order, and grouping follows the days
+        val refills = data.refills.sortedWith(compareBy({ it.date }, { it.time }, { it.id })).map { refill ->
             val box = boxes[refill.boxId]
-            val maxAmount = refill.amount + (box?.pillsLeft ?: 0)
-            val leftRange = box?.let {
-                (refill.amountRemaining - it.pillsLeft).coerceAtLeast(0)..
-                    refill.amountRemaining + it.pillsTotal - it.pillsLeft
-            }
-            RefillLogEntry.RefillEntry(refill, box, maxAmount, leftRange)
+            RefillLogEntry.RefillEntry(refill, box, maxAmount = refill.amount + (box?.pillsLeft ?: 0))
         }
         val refillEntries = groupingFullWeeks(refills)
-        // A dose is its day's pill, which comes before that day's refills as in lotPills, so it belongs to the last
-        // refill made before its day; until there's one, it stands alone. By date, then id, as dates can be edited.
+        // A dose is its day's pill, so as in lotPills it belongs to the last refill made before that day's pill time;
+        // until there's one, it stands alone. By date, then id, as dates can be edited.
+        val pillTime = data.reminderSettings.pillTime
         val dosesByRefill = data.misses.sortedWith(compareBy({ it.date }, { it.id }))
             .map { RefillLogEntry.MissEntry(it) }
-            .groupBy { dose -> refillEntries.indexOfLast { it.date < dose.date } }
+            .groupBy { dose -> refillEntries.indexOfLast { it.madeAt() < dose.date.atTime(pillTime) } }
         val stacked = refillEntries.mapIndexed { index, entry ->
             val doses = dosesByRefill[index].orEmpty().asReversed()
             when {
@@ -112,6 +104,13 @@ class RefillsViewModel(private val repository: MedicationRepository, private val
             entries = (stacked.asReversed() + alone).sortedByDescending { it.date },
             lotPills = data.lotPills(LocalDateTime.now(clock)),
         )
+    }
+
+    // When the entry's newest refill was made; before doses are stacked, an entry holds only refills
+    private fun RefillLogEntry.madeAt(): LocalDateTime = when (this) {
+        is RefillLogEntry.RefillEntry -> refill.date.atTime(refill.time)
+        is RefillLogEntry.RefillGroupEntry -> refills.first().madeAt()
+        is RefillLogEntry.MissEntry -> miss.date.atStartOfDay()
     }
 
     private fun groupingFullWeeks(refills: List<RefillLogEntry.RefillEntry>): List<RefillLogEntry> {

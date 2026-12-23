@@ -14,6 +14,7 @@ import com.mediclog.medicationlogger.data.PrescriptionDraft
 import com.mediclog.medicationlogger.data.ReminderCalculator
 import com.mediclog.medicationlogger.data.ReminderKind
 import com.mediclog.medicationlogger.data.ReminderSettings
+import com.mediclog.medicationlogger.data.buyRepetition
 import com.mediclog.medicationlogger.displayName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -146,7 +147,7 @@ class ReminderDeliveryTest {
         ReminderCalculator.nextPill(ReminderSettings(), LocalDateTime.now()).toLocalDate().plusDays(pills).toString()
 
     @Test
-    fun `a run-out notification says a new prescription is needed when no repetition is left`() {
+    fun `a run-out notification says a new prescription is needed when no box is left to buy`() {
         app.repository.addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 7, 1, 1))
         app.repository.buyRepetition(app.repository.data.value.prescriptions.single().id)
         app.repository.updateReminderSettings(ReminderSettings(isRunOutEnabled = true, runOutDaysBefore = 365))
@@ -163,7 +164,7 @@ class ReminderDeliveryTest {
     }
 
     @Test
-    fun `a run-out notification says to get a repetition when one is left`() {
+    fun `a run-out notification says to buy more when boxes are left`() {
         app.repository.addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 7, 1, 2))
         app.repository.buyRepetition(app.repository.data.value.prescriptions.single().id)
         app.repository.updateReminderSettings(ReminderSettings(isRunOutEnabled = true, runOutDaysBefore = 365))
@@ -172,7 +173,7 @@ class ReminderDeliveryTest {
 
         assertEquals(
             app.getString(
-                R.string.reminders_notification_run_out_repetition_text,
+                R.string.reminders_notification_run_out_buy_text,
                 runOutDate(pills = 7),
             ),
             shadowOf(notifications.allNotifications.single()).contentText,

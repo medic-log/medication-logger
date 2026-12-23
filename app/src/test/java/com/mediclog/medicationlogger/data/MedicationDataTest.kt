@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 
 class MedicationDataTest {
@@ -15,8 +16,8 @@ class MedicationDataTest {
     // An hour after the default Sunday refill reminder, so a full week of doses is ahead
     private fun sunday(week: Int) = LocalDate.of(2026, 1, 4).plusWeeks(week.toLong()).atTime(21, 0)
 
-    private fun draft(pillsPerBox: Int = 30, boxesPerRepetition: Int = 3, repetitionsTotal: Int = 2) =
-        PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", pillsPerBox, boxesPerRepetition, repetitionsTotal)
+    private fun draft(pillsPerBox: Int = 30, boxesPerRepetition: Int = 3, boxesTotal: Int = 6) =
+        PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", pillsPerBox, boxesPerRepetition, boxesTotal)
 
     private val prescribed = MedicationData().addPrescription(draft(), day1)
 
@@ -33,12 +34,12 @@ class MedicationDataTest {
 
     @Test
     fun `ordering sets the status without buying anything`() {
-        val ordered = prescribed.orderRepetition(1, day1)
+        val ordered = prescribed.orderBoxes(1, day1)
 
         val prescription = ordered.prescriptions.single()
         assertEquals(Prescription.Status.ORDERED, prescription.status)
         assertEquals(day1, prescription.orderedDate)
-        assertEquals(0, prescription.repetitionsBought)
+        assertEquals(0, prescription.boxesBought)
         assertTrue(ordered.boxes.isEmpty())
     }
 
@@ -55,11 +56,44 @@ class MedicationDataTest {
     }
 
     @Test
-    fun `buying updates dates, repetitions and status until finished`() {
-        val first = prescribed.orderRepetition(1, day1).buyRepetition(1, day1)
+    fun `buying one box numbers it after the boxes bought`() {
+        val data = prescribed.buyRepetition(1, day1).buyBoxes(1, 1, day2, listOf(YearMonth.of(2030, 1)))
+
+        assertEquals(listOf(1, 2, 3, 4), data.boxes.map { it.boxNumber })
+        assertEquals(YearMonth.of(2030, 1), data.boxes.last().expiryDate)
+        assertEquals(4, data.prescriptions.single().boxesBought)
+    }
+
+    @Test
+    fun `a repetition with fewer boxes left buys only those`() {
+        val data = prescribed.buyRepetition(1, day1).buyBoxes(1, 1, day1)
+
+        assertEquals(2, data.prescriptions.single().nextBoxCount)
+        val finished = data.buyRepetition(1, day2)
+        assertEquals(6, finished.boxes.size)
+        assertEquals(Prescription.Status.FINISHED, finished.prescriptions.single().status)
+    }
+
+    @Test
+    fun `buying one box ends the order`() {
+        val prescription = prescribed.orderBoxes(1, day1).buyBoxes(1, 1, day2).prescriptions.single()
+
+        assertNull(prescription.orderedDate)
+        assertEquals(Prescription.Status.IN_PROGRESS, prescription.status)
+    }
+
+    @Test
+    fun `buying no boxes or more than are left changes nothing`() {
+        assertEquals(prescribed, prescribed.buyBoxes(1, 0, day1))
+        assertEquals(prescribed, prescribed.buyBoxes(1, 7, day1))
+    }
+
+    @Test
+    fun `buying updates dates, boxes bought and status until finished`() {
+        val first = prescribed.orderBoxes(1, day1).buyRepetition(1, day1)
         with(first.prescriptions.single()) {
             assertEquals(Prescription.Status.IN_PROGRESS, status)
-            assertEquals(1, repetitionsBought)
+            assertEquals(3, boxesBought)
             assertEquals(day1, boughtFirstDate)
             assertEquals(day1, boughtLastDate)
             assertNull(orderedDate)
@@ -68,7 +102,7 @@ class MedicationDataTest {
         val second = first.buyRepetition(1, day2)
         with(second.prescriptions.single()) {
             assertEquals(Prescription.Status.FINISHED, status)
-            assertEquals(2, repetitionsBought)
+            assertEquals(6, boxesBought)
             assertEquals(day1, boughtFirstDate)
             assertEquals(day2, boughtLastDate)
             assertFalse(isActive)
@@ -79,15 +113,15 @@ class MedicationDataTest {
     fun `a finished prescription can't be ordered or bought again`() {
         val finished = prescribed.buyRepetition(1, day1).buyRepetition(1, day1)
 
-        assertEquals(finished, finished.buyRepetition(1, day2))
-        assertEquals(finished, finished.orderRepetition(1, day2))
+        assertEquals(finished, finished.buyBoxes(1, 1, day2))
+        assertEquals(finished, finished.orderBoxes(1, day2))
     }
 
     @Test
     fun `refills follow the example in the concept`() {
         var data = MedicationData()
-            .addPrescription(draft(pillsPerBox = 25, boxesPerRepetition = 1, repetitionsTotal = 1), day1)
-            .addPrescription(draft(pillsPerBox = 30, boxesPerRepetition = 1, repetitionsTotal = 1), day1)
+            .addPrescription(draft(pillsPerBox = 25, boxesPerRepetition = 1, boxesTotal = 1), day1)
+            .addPrescription(draft(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1), day1)
             .buyRepetition(1, day1)
             .buyRepetition(2, day1)
 
@@ -111,12 +145,13 @@ class MedicationDataTest {
         assertEquals(listOf(1L, 1L, 1L, 1L, 2L, 2L), data.refills.map { it.boxId })
         assertEquals(listOf(1L, 1L, 1L, 1L, 2L, 2L), data.refills.map { it.prescriptionId })
         assertEquals(sunday(4).toLocalDate(), data.refills.last().date)
+        assertEquals(List(6) { LocalTime.of(21, 0) }, data.refills.map { it.time })
     }
 
     @Test
     fun `a partial refill from a nearly empty box leaves the rest pending`() {
         var data = MedicationData()
-            .addPrescription(draft(pillsPerBox = 4, boxesPerRepetition = 2, repetitionsTotal = 2), day1)
+            .addPrescription(draft(pillsPerBox = 4, boxesPerRepetition = 2, boxesTotal = 4), day1)
             .buyRepetition(1, day1)
             .buyRepetition(1, day1)
         data = data.refillWeekly(1, sunday(0)).refillPartial(2, sunday(0))
@@ -138,6 +173,15 @@ class MedicationDataTest {
     }
 
     @Test
+    fun `a refill made before its day's pill time gives that pill`() {
+        val early = prescribed.buyRepetition(1, day1).refillWeekly(1, day1.atTime(1, 0))
+        val late = prescribed.buyRepetition(1, day1).refillWeekly(1, day1.atTime(21, 0))
+
+        assertEquals(6, early.lotPills(day1.atTime(21, 0)))
+        assertEquals(7, late.lotPills(day1.atTime(21, 0)))
+    }
+
+    @Test
     fun `the weekly lot loses a pill at each pill time and gets one back for a missed dose`() {
         val refilled = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
         val wednesday = sunday(0).plusDays(3)
@@ -153,7 +197,7 @@ class MedicationDataTest {
     @Test
     fun `a partial refill tops up the lot as counted now, after a missed dose`() {
         var data = MedicationData()
-            .addPrescription(draft(pillsPerBox = 5, boxesPerRepetition = 2, repetitionsTotal = 1), day1)
+            .addPrescription(draft(pillsPerBox = 5, boxesPerRepetition = 2, boxesTotal = 2), day1)
             .buyRepetition(1, day1)
             .refillWeekly(1, sunday(0))
             .logMiss(MedicationMiss.Kind.MISSED, sunday(0).plusDays(1))
@@ -196,7 +240,7 @@ class MedicationDataTest {
     @Test
     fun `an empty box can't be refilled`() {
         var data = MedicationData()
-            .addPrescription(draft(pillsPerBox = 7, boxesPerRepetition = 1, repetitionsTotal = 1), day1)
+            .addPrescription(draft(pillsPerBox = 7, boxesPerRepetition = 1, boxesTotal = 1), day1)
             .buyRepetition(1, day1)
             .refillWeekly(1, day1.atTime(21, 0))
 
@@ -231,7 +275,7 @@ class MedicationDataTest {
     @Test
     fun `an empty box can't be saved as extra`() {
         val data = MedicationData()
-            .addPrescription(draft(pillsPerBox = 7, boxesPerRepetition = 1, repetitionsTotal = 1), day1)
+            .addPrescription(draft(pillsPerBox = 7, boxesPerRepetition = 1, boxesTotal = 1), day1)
             .buyRepetition(1, day1)
             .refillWeekly(1, day1.atTime(21, 0))
 
@@ -270,26 +314,72 @@ class MedicationDataTest {
     }
 
     @Test
-    fun `a prescription with every repetition bought is finished and no longer ordered`() {
-        val prescription = prescribed.prescriptions.single()
+    fun `a prescription edited down to the boxes it has is finished and no longer ordered`() {
+        val data = prescribed.buyBoxes(1, count = 3, today = day1)
+        val prescription = data.prescriptions.single()
 
-        val edited = prescribed.editPrescription(
-            prescription.copy(repetitionsBought = prescription.repetitionsTotal, orderedDate = day2),
-        ).prescriptions.single()
+        val edited = data.editPrescription(prescription.copy(boxesTotal = 3, orderedDate = day2)).prescriptions.single()
 
         assertEquals(Prescription.Status.FINISHED, edited.status)
         assertEquals(null, edited.orderedDate)
     }
 
     @Test
-    fun `an edit with more repetitions bought than in total changes nothing`() {
-        val prescription = prescribed.prescriptions.single()
+    fun `an edit with fewer boxes in total than it has changes nothing`() {
+        val data = prescribed.buyBoxes(1, count = 3, today = day1)
 
-        val edited = prescribed.editPrescription(
-            prescription.copy(repetitionsBought = prescription.repetitionsTotal + 1),
-        )
+        assertEquals(data, data.editPrescription(data.prescriptions.single().copy(boxesTotal = 2)))
+    }
 
-        assertEquals(prescribed, edited)
+    @Test
+    fun `an edit can't change what follows from the boxes`() {
+        val data = prescribed.buyBoxes(1, count = 3, today = day1)
+        val prescription = data.prescriptions.single()
+
+        val edited = data.editPrescription(
+            prescription.copy(boxesBought = 5, boughtFirstDate = day2, boughtLastDate = day2, notes = "Edited"),
+        ).prescriptions.single()
+
+        assertEquals(prescription.copy(notes = "Edited"), edited)
+    }
+
+    @Test
+    fun `deleting a box lowers its prescription's boxes bought and dates`() {
+        val data = prescribed.buyBoxes(1, count = 1, today = day1).buyBoxes(1, count = 1, today = day2)
+
+        val deleted = data.deleteBox(2).prescriptions.single()
+
+        assertEquals(1, deleted.boxesBought)
+        assertEquals(day1, deleted.boughtLastDate)
+    }
+
+    @Test
+    fun `deleting a prescription's only box starts it again`() {
+        val data = prescribed.buyBoxes(1, count = 1, today = day1)
+
+        val deleted = data.deleteBox(1).prescriptions.single()
+
+        assertEquals(Prescription.Status.NOT_STARTED, deleted.status)
+        assertNull(deleted.boughtFirstDate)
+    }
+
+    @Test
+    fun `editing a box's bought date moves its prescription's dates`() {
+        val data = prescribed.buyBoxes(1, count = 1, today = day1)
+
+        val edited = data.editBox(data.boxes.single().copy(boughtDate = day2)).prescriptions.single()
+
+        assertEquals(day2, edited.boughtFirstDate)
+        assertEquals(day2, edited.boughtLastDate)
+    }
+
+    @Test
+    fun `boxes bought after one is deleted don't repeat a box number`() {
+        val data = prescribed.buyBoxes(1, count = 3, today = day1).deleteBox(1)
+
+        val bought = data.buyBoxes(1, count = 1, today = day2)
+
+        assertEquals(listOf(2, 3, 4), bought.boxes.map { it.boxNumber })
     }
 
     @Test
@@ -387,18 +477,26 @@ class MedicationDataTest {
     }
 
     @Test
-    fun `an extra box keeps its notes until it goes back to the inventory`() {
-        val data = refilled.saveAsExtra(1)
-
-        val noted = data.setBoxNotes(1, " For travel ")
+    fun `a box keeps its notes, trimmed, as extra and back in the inventory`() {
+        val noted = refilled.editBox(refilled.boxes.first().copy(notes = " For travel "))
         assertEquals("For travel", noted.boxes.first().notes)
 
-        assertEquals("", noted.backToInventory(1).boxes.first().notes)
+        val extra = noted.saveAsExtra(1)
+        assertEquals("For travel", extra.boxes.first().notes)
+        assertEquals("For travel", extra.backToInventory(1).boxes.first().notes)
     }
 
     @Test
-    fun `a box that isn't extra can't have notes`() {
-        assertEquals(refilled, refilled.setBoxNotes(1, "For travel"))
+    fun `prescriptions and refills keep their notes, trimmed`() {
+        val prescription = refilled.prescriptions.first()
+        val refill = refilled.refills.first()
+
+        val noted = refilled
+            .editPrescription(prescription.copy(notes = " Take with food "))
+            .editRefill(refill.copy(notes = " Short week\n"))
+
+        assertEquals("Take with food", noted.prescriptions.first().notes)
+        assertEquals("Short week", noted.refills.first().notes)
     }
 
     @Test
@@ -429,37 +527,49 @@ class MedicationDataTest {
     }
 
     @Test
-    fun `changing a refill's pills left moves pills, and later refills follow`() {
+    fun `changing a refill's amount moves the difference, and its box's refills follow`() {
         val pillsBefore = refilled.boxes.first().pillsLeft
-        val first = refilled.refills.first()
+        val (first, second) = refilled.refills
 
-        val edited = refilled.editRefill(first.copy(amountRemaining = first.amountRemaining - 2))
+        val edited = refilled.editRefill(first.copy(amount = first.amount - 2))
 
-        assertEquals(pillsBefore - 2, edited.boxes.first().pillsLeft)
-        assertEquals(first.amountRemaining - 2, edited.refills.first().amountRemaining)
-        assertEquals(refilled.refills.last().amountRemaining - 2, edited.refills.last().amountRemaining)
+        assertEquals(pillsBefore + 2, edited.boxes.first().pillsLeft)
+        assertEquals(first.amountRemaining + 2, edited.refills.first().amountRemaining)
+        assertEquals(second.amountRemaining + 2, edited.refills.last().amountRemaining)
     }
 
     @Test
-    fun `changing only a refill's amount leaves its box alone`() {
-        val first = refilled.refills.first()
-
-        val edited = refilled.editRefill(first.copy(amount = first.amount - 1))
-
-        assertEquals(first.amount - 1, edited.refills.first().amount)
-        assertEquals(refilled.boxes, edited.boxes)
-    }
-
-    @Test
-    fun `a refill's pills left can't leave its box outside its limits`() {
-        val first = refilled.refills.first()
+    fun `changing a refill's amount keeps pills its box lost`() {
         val box = refilled.boxes.first()
-        val tooFew = first.amountRemaining - box.pillsLeft - 1
-        val tooMany = first.amountRemaining + box.pillsTotal - box.pillsLeft + 1
+        val lost = refilled.editBox(box.copy(pillsLeft = box.pillsLeft - 3))
+        val first = lost.refills.first()
 
-        assertEquals(refilled, refilled.editRefill(first.copy(amountRemaining = tooFew)))
-        assertEquals(refilled, refilled.editRefill(first.copy(amountRemaining = tooMany)))
-        assertEquals(refilled, refilled.editRefill(first.copy(amountRemaining = -1)))
+        val edited = lost.editRefill(first.copy(amount = first.amount + 1))
+
+        assertEquals(box.pillsLeft - 4, edited.boxes.first().pillsLeft)
+        assertEquals(box.pillsLeft - 4, edited.refills.last().amountRemaining)
+    }
+
+    @Test
+    fun `an edit can't change what's left after a refill`() {
+        val first = refilled.refills.first()
+
+        assertEquals(refilled, refilled.editRefill(first.copy(amountRemaining = 0)))
+    }
+
+    @Test
+    fun `an edit changes a refill's time`() {
+        val first = refilled.refills.first()
+
+        assertEquals(LocalTime.of(1, 0), refilled.editRefill(first.copy(time = LocalTime.of(1, 0))).refills.first().time)
+    }
+
+    @Test
+    fun `a refill is partial when it has less than a week's pills`() {
+        val first = refilled.refills.first()
+
+        assertFalse(first.isPartial)
+        assertTrue(refilled.editRefill(first.copy(amount = 6)).refills.first().isPartial)
     }
 
     @Test
@@ -486,13 +596,21 @@ class MedicationDataTest {
     }
 
     @Test
-    fun `refills follow date order once a date is edited`() {
+    fun `moving a refill's date counts what's left after each in the new order`() {
         val (first, second) = refilled.refills
+
         val moved = refilled.editRefill(second.copy(date = day1.minusDays(1)))
 
-        val deleted = moved.deleteRefill(first.id)
+        assertEquals(listOf(second.amountRemaining, first.amountRemaining), moved.refills.map { it.amountRemaining })
+    }
 
-        assertEquals(second.amountRemaining, deleted.refills.single().amountRemaining)
+    @Test
+    fun `moving a refill's time counts what's left after each in the new order`() {
+        val (first, second) = refilled.refills
+
+        val moved = refilled.editRefill(second.copy(date = first.date, time = first.time.minusHours(1)))
+
+        assertEquals(listOf(second.amountRemaining, first.amountRemaining), moved.refills.map { it.amountRemaining })
     }
 
     @Test

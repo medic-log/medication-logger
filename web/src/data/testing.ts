@@ -1,8 +1,9 @@
 // Helpers for the ported tests: a fluent wrapper over the data actions, so tests read like the Kotlin ones.
 import * as a from './MedicationData'
 import type { MedicationData } from './MedicationData'
+import type { MedicationRepository } from './MedicationRepository'
 import type { MedicationMiss, MissKind, Prescription, PrescriptionDraft, Box, Refill, ReminderSettings } from './models'
-import { DEFAULT_REMINDER_SETTINGS } from './models'
+import { DEFAULT_REMINDER_SETTINGS, nextBoxCount } from './models'
 import type { LocalDate, LocalDateTime, LocalTime, YearMonth } from './time'
 
 /** Reminder settings with nothing on, as every reminder starts on. */
@@ -21,9 +22,19 @@ export function draftOf(
   pharmacy: string,
   pillsPerBox: number,
   boxesPerRepetition: number,
-  repetitionsTotal: number,
+  boxesTotal: number,
 ): PrescriptionDraft {
-  return { medication, prescribedBy, pharmacy, pillsPerBox, boxesPerRepetition, repetitionsTotal }
+  return { medication, prescribedBy, pharmacy, pillsPerBox, boxesPerRepetition, boxesTotal }
+}
+
+function nextBoxCountOf(prescriptions: Prescription[], id: number) {
+  const prescription = prescriptions.find(it => it.id === id)
+  return prescription ? nextBoxCount(prescription) : 0
+}
+
+/** Buys the prescription's next repetition of boxes, as its card's Buy N button does. */
+export function buyRepetition(repository: MedicationRepository, id: number, dates: YearMonth[] = []) {
+  repository.buyBoxes(id, nextBoxCountOf(repository.getState().data.prescriptions, id), dates)
 }
 
 export class D {
@@ -32,13 +43,15 @@ export class D {
     return new D(a.emptyData(overrides))
   }
   addPrescription = (draft: PrescriptionDraft, today: LocalDate) => new D(a.addPrescription(this.data, draft, today))
-  orderRepetition = (id: number, today: LocalDate) => new D(a.orderRepetition(this.data, id, today))
+  orderBoxes = (id: number, today: LocalDate) => new D(a.orderBoxes(this.data, id, today))
+  buyBoxes = (id: number, count: number, today: LocalDate, dates: YearMonth[] = []) =>
+    new D(a.buyBoxes(this.data, id, count, today, dates))
+  /** Buys the prescription's next repetition of boxes, as its card's Buy N button does. */
   buyRepetition = (id: number, today: LocalDate, dates: YearMonth[] = []) =>
-    new D(a.buyRepetition(this.data, id, today, dates))
+    this.buyBoxes(id, nextBoxCountOf(this.data.prescriptions, id), today, dates)
   refillWeekly = (boxId: number, now: LocalDateTime) => new D(a.refillWeekly(this.data, boxId, now))
   refillPartial = (boxId: number, now: LocalDateTime) => new D(a.refillPartial(this.data, boxId, now))
   saveAsExtra = (boxId: number) => new D(a.saveAsExtra(this.data, boxId))
-  setBoxNotes = (boxId: number, notes: string) => new D(a.setBoxNotes(this.data, boxId, notes))
   backToInventory = (boxId: number) => new D(a.backToInventory(this.data, boxId))
   logMiss = (kind: MissKind, now: LocalDateTime, time: LocalTime | null = null) =>
     new D(a.logMiss(this.data, kind, now, time))

@@ -32,28 +32,32 @@ test('a new prescription is dated today, shows its totals and buys boxes', async
   await app.openTab('main_tab_prescriptions')
   await expect(app.text(string('prescriptions_empty_active'))).toBeVisible()
 
-  await app.addPrescription(30, 3, 2)
-  for (const text of [
-    string('prescriptions_prescribed_date', day),
-    string('prescriptions_prescribed_by', 'Dr Test'),
-    string('pharmacy_label', 'Test Pharmacy'),
-    string('prescriptions_per_repetition', 3, 90),
-    string('prescriptions_total', 6, 180),
-    string('prescriptions_status_not_started'),
-  ]) {
+  await app.addPrescription(30, 3, 6)
+  for (const text of [string('prescriptions_prescribed_date', day), string('prescriptions_status_not_started')]) {
     await expect(app.text(text)).toBeVisible()
   }
+  const boxesAndPills = (boxes: number, pills: number) => string(
+    'prescriptions_boxes_pills',
+    plural('prescriptions_box_count', boxes, boxes),
+    plural('prescriptions_pill_count', pills, pills),
+  )
+  await app.expectDetail('prescriptions_prescribed_by', 'Dr Test')
+  await app.expectDetail('pharmacy_label', 'Test Pharmacy')
+  await app.expectDetail('prescriptions_per_repetition', boxesAndPills(3, 90))
+  await app.expectDetail('prescriptions_total', boxesAndPills(6, 180))
 
   await app.tap(string('prescriptions_order'))
-  await expect(app.text(string('prescriptions_status_ordered'))).toBeVisible()
-  await expect(app.page.getByText(plural('prescriptions_repetitions', 2, 0, 2))).toBeVisible()
+  // The order date's label can read the same as the status
+  await expect(app.text(string('prescriptions_status_ordered')).first()).toBeVisible()
+  await app.expectDetail('prescriptions_ordered_date', day)
+  await expect(app.page.getByText(plural('prescriptions_boxes_left', 6, 6, 6))).toBeVisible()
   await expect(app.button(string('prescriptions_order'))).toBeDisabled()
 
-  await app.buyRepetition()
+  await app.buyBoxes(3)
   await expect(app.text(string('prescriptions_status_in_progress'))).toBeVisible()
-  await expect(app.page.getByText(plural('prescriptions_repetitions', 2, 1, 2))).toBeVisible()
-  await expect(app.text(string('prescriptions_bought_first', day))).toBeVisible()
-  await expect(app.text(string('prescriptions_bought_last', day))).toBeVisible()
+  await expect(app.page.getByText(plural('prescriptions_boxes_left', 6, 3, 6))).toBeVisible()
+  await app.expectDetail('prescriptions_bought_first', day)
+  await app.expectDetail('prescriptions_bought_last', day)
   await expect(app.page.getByRole('button', { name: string('link_box_number', 1) })).toBeVisible()
   await expect(app.page.getByRole('button', { name: string('link_box_number', 3) })).toBeVisible()
 
@@ -62,19 +66,23 @@ test('a new prescription is dated today, shows its totals and buys boxes', async
   await expect(app.page.getByText(plural('boxes_pills_left', 30, 30, 30)).first()).toBeVisible()
 
   await app.openTab('main_tab_prescriptions')
-  await app.buyRepetition()
+  await app.buyBoxes(1)
+  await expect(app.page.getByText(plural('prescriptions_boxes_left', 6, 2, 6))).toBeVisible()
+  // Only two are left, so the repetition button buys those
+  await app.buyBoxes(2)
   // Now finished, so only under "All"
   await app.page.getByRole('radio', { name: string('filter_all') }).click()
   await expect(app.page.getByRole('button', { name: string('link_box_number', 4) })).toBeVisible()
   await expect(app.page.getByRole('button', { name: string('link_box_number', 6) })).toBeVisible()
-  await expect(app.button(string('prescriptions_buy'))).toBeDisabled()
+  await expect(app.button(string('prescriptions_buy_count', 1))).toBeDisabled()
+  await expect(app.button(string('prescriptions_buy_count', 2))).toHaveCount(0)
 })
 
 test("buying asks each box's expiry date, starting them all from the first one entered", async ({ app, page }) => {
   await app.openTab('main_tab_prescriptions')
-  await app.addPrescription(30, 3, 1)
+  await app.addPrescription(30, 3, 3)
 
-  await app.tap(string('prescriptions_buy'))
+  await app.tap(string('prescriptions_buy_count', 3))
   await expect(app.button(string('prescriptions_save'))).toBeDisabled()
   expect((await savedData(page)).boxes).toHaveLength(0)
 
@@ -102,7 +110,7 @@ test("buying asks each box's expiry date, starting them all from the first one e
 test("cancelling the expiry dates doesn't buy", async ({ app, page }) => {
   await app.openTab('main_tab_prescriptions')
   await app.addPrescription(30, 1, 1)
-  await app.tap(string('prescriptions_buy'))
+  await app.tap(string('prescriptions_buy_count', 1))
   await app.tap(string('prescriptions_cancel'))
   expect((await savedData(page)).boxes).toHaveLength(0)
 })
@@ -117,13 +125,13 @@ test('the first refill shows when the box was opened', async ({ app, page }) => 
 
 test('a new prescription starts from the previous values', async ({ app }) => {
   await app.openTab('main_tab_prescriptions')
-  await app.addPrescription(28, 2, 5)
+  await app.addPrescription(28, 2, 10)
   await app.page.locator('.fab').click()
   await expect(app.field('prescriptions_field_doctor')).toHaveValue('Dr Test')
   await expect(app.field('prescriptions_field_pharmacy')).toHaveValue('Test Pharmacy')
   await expect(app.field('prescriptions_field_pills_per_box')).toHaveValue('28')
   await expect(app.field('prescriptions_field_boxes_per_repetition')).toHaveValue('2')
-  await expect(app.field('prescriptions_field_repetitions_total')).toHaveValue('5')
+  await expect(app.field('prescriptions_field_boxes_total')).toHaveValue('10')
   await expect(app.button(string('prescriptions_save'))).toBeEnabled()
 })
 
@@ -148,12 +156,12 @@ test("partial refill is highlighted while the weekly lot won't last until the ne
   await page.reload()
   await app.openTab('main_tab_prescriptions')
   await app.addPrescription(4, 1, 1)
-  await app.buyRepetition()
+  await app.buyBoxes()
   // The filter hides the finished prescription
   await page.locator('.fab').click()
   await app.fill('prescriptions_field_pills_per_box', '30')
   await app.tap(string('prescriptions_save'))
-  await app.buyRepetition()
+  await app.buyBoxes()
   await app.openTab('main_tab_boxes')
 
   const pending = plural('boxes_refill_partial_pending', 3, 3)
@@ -220,7 +228,7 @@ test("a box saved as extra leaves the active list, can't be refilled and can go 
 test('the filter hides finished prescriptions until all is selected', async ({ app, page }) => {
   await app.openTab('main_tab_prescriptions')
   await app.addPrescription(30, 1, 1)
-  await app.buyRepetition()
+  await app.buyBoxes()
   const prescribedOn = string('prescriptions_prescribed_date', await today(page))
   await expect(app.text(prescribedOn)).toHaveCount(0)
   await app.page.getByRole('radio', { name: string('filter_all') }).click()
@@ -366,31 +374,20 @@ test('holding a prescription card edits it', async ({ app, page }) => {
   expect((await savedData(page)).prescriptions[0].pharmacy).toBe('Other Pharmacy')
 })
 
-test("a refill's pills left can be edited, and its box follows", async ({ app, page }) => {
+test("changing a refill's amount shows and saves its pills left and partial flag", async ({ app, page }) => {
   const day = await today(page)
   await app.addBox()
   await app.refillFirstBox()
   await app.openTab('main_tab_refills')
   await app.hold(plural('refills_box', 23, `${day} #1`, 23))
-  await app.field('edit_field_refill_left_range', 0, 30).fill('20')
-  await app.tap(string('edit_save'))
-  const data = await savedData(page)
-  expect(data.refills[0].amountRemaining).toBe(20)
-  expect(data.refills[0].amount).toBe(7)
-  expect(data.boxes[0].pillsLeft).toBe(20)
-})
-
-test("changing a refill's amount updates its pills left in the dialog", async ({ app, page }) => {
-  const day = await today(page)
-  await app.addBox()
-  await app.refillFirstBox()
-  await app.openTab('main_tab_refills')
-  await app.hold(plural('refills_box', 23, `${day} #1`, 23))
+  await expect(app.text(string('edit_refill_partial_no'))).toBeVisible()
   await app.field('edit_field_refill_amount', 30).fill('5')
-  await expect(app.field('edit_field_refill_left_range', 0, 30)).toHaveValue('25')
+  await expect(app.text(string('edit_refill_pills_left', 25))).toBeVisible()
+  await expect(app.text(string('edit_refill_partial_yes'))).toBeVisible()
   await app.tap(string('edit_save'))
   const data = await savedData(page)
   expect(data.refills[0].amount).toBe(5)
+  expect(data.refills[0].amountRemaining).toBe(25)
   expect(data.boxes[0].pillsLeft).toBe(25)
 })
 
@@ -407,6 +404,13 @@ test('holding a refill card deletes it, returning its pills', async ({ app, page
 })
 
 test('a missed dose the day after a refill joins it as one pill less, and is still edited on its own', async ({ app, page }) => {
+  // The pill at midnight, so today's comes before the refill whenever the test runs
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem('medication-data')!)
+    data.reminderSettings.pillTime = '00:00'
+    localStorage.setItem('medication-data', JSON.stringify(data))
+  })
+  await page.reload()
   const day = await today(page)
   await app.addBox()
   await app.refillFirstBox()

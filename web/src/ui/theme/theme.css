@@ -232,6 +232,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .flow { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .flow.tight { gap: 0 4px; }
 .text-wrap { overflow-wrap: anywhere; }
+/* Labels and their values in two columns, the labels as wide as the widest one, up to half the width */
+.detail-table { display: grid; grid-template-columns: fit-content(50%) 1fr; gap: 4px 16px; margin: 0; align-items: baseline; }
+.detail-table dt, .detail-table dd { margin: 0; }
 
 .badge-partial {
   margin-left: 8px; padding: 4px 8px; border-radius: 999px;
@@ -272,11 +275,12 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .field.disabled label { color: color-mix(in srgb, var(--on-surface) 38%, transparent); }
 .field .supporting { padding: 4px 16px 0; color: var(--error); font-size: 0.75rem; line-height: 1rem; }
 .field .trailing { position: absolute; right: 12px; top: 16px; pointer-events: none; color: var(--on-surface-variant); }
-/* The notes field on a box card takes the card's text color */
-.field.on-card { --field-background: var(--tint, var(--surface-container-highest)); }
-.field.on-card input, .field.on-card input:hover, .field.on-card input:focus { border-color: currentColor; color: inherit; }
-.field.on-card label, .field.on-card:focus-within label { color: inherit; }
-.field.on-card input { font-size: 0.875rem; line-height: 1.25rem; }
+/* A record's notes: a few lines in its edit dialog, and on its card a box of the card's accent (primary in a status card) */
+.field.notes textarea { min-height: 0; }
+.notes-text {
+  margin: 0; padding: 8px 12px; border-radius: var(--shape-small); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
 
 /* Segmented buttons */
 .segmented { display: flex; width: 100%; margin-block: 4px; }

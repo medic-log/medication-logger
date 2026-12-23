@@ -31,9 +31,9 @@ fun NewPrescriptionDialog(
     var pharmacy by rememberSaveable { mutableStateOf(previous?.pharmacy.orEmpty()) }
     var pillsPerBox by rememberSaveable { mutableStateOf(previous?.pillsPerBox?.toString().orEmpty()) }
     var boxesPerRepetition by rememberSaveable { mutableStateOf(previous?.boxesPerRepetition?.toString().orEmpty()) }
-    var repetitionsTotal by rememberSaveable { mutableStateOf(previous?.repetitionsTotal?.toString().orEmpty()) }
+    var boxesTotal by rememberSaveable { mutableStateOf(previous?.boxesTotal?.toString().orEmpty()) }
 
-    val draft = draftOrNull(medication, doctor, pharmacy, pillsPerBox, boxesPerRepetition, repetitionsTotal)
+    val draft = draftOrNull(medication, doctor, pharmacy, pillsPerBox, boxesPerRepetition, boxesTotal)
     FormDialog(
         title = { Text(stringResource(R.string.prescriptions_new)) },
         modifier = modifier,
@@ -65,9 +65,9 @@ fun NewPrescriptionDialog(
             isNumber = true,
         )
         DialogField(
-            repetitionsTotal,
-            { repetitionsTotal = it },
-            R.string.prescriptions_field_repetitions_total,
+            boxesTotal,
+            { boxesTotal = it },
+            R.string.prescriptions_field_boxes_total,
             isNumber = true,
         )
     }
@@ -79,13 +79,13 @@ private fun draftOrNull(
     pharmacy: String,
     pillsPerBox: String,
     boxesPerRepetition: String,
-    repetitionsTotal: String,
+    boxesTotal: String,
 ): PrescriptionDraft? {
     val pills = pillsPerBox.positiveCountOrNull() ?: return null
     val boxes = boxesPerRepetition.positiveCountOrNull() ?: return null
-    val repetitions = repetitionsTotal.positiveCountOrNull() ?: return null
+    val boxesTotalCount = boxesTotal.positiveCountOrNull() ?: return null
     if (medication.isBlank() || doctor.isBlank() || pharmacy.isBlank()) return null
-    return PrescriptionDraft(medication.trim(), doctor.trim(), pharmacy.trim(), pills, boxes, repetitions)
+    return PrescriptionDraft(medication.trim(), doctor.trim(), pharmacy.trim(), pills, boxes, boxesTotalCount)
 }
 
 @PreviewLightDark

@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { Prescription, PrescriptionStatus } from '../../data/models'
-import { boxesTotal, canBuy, canOrder, nextBoxNumber, pillsPerRepetition, prescriptionPillsTotal } from '../../data/models'
+import {
+  boxesLeft,
+  canBuy,
+  canOrder,
+  nextBoxCount,
+  pillsPerRepetition,
+  prescriptionPillsTotal,
+  prescriptionStatus,
+} from '../../data/models'
 import { useStrings } from '../../i18n/i18n'
 import { useRepositoryState, useServices } from '../AppServices'
 import { CardButton } from '../components/Buttons'
@@ -8,10 +16,11 @@ import { FilterSelector } from '../components/FilterSelector'
 import { Icon } from '../components/Icon'
 import { LinkIconButton } from '../components/LinkIconButton'
 import type { ListFilter } from '../components/ListFilter'
+import { NotesText } from '../components/Notes'
 import { RecordCard } from '../components/RecordCard'
 import { StatusBadge, type StatusTone } from '../components/StatusBadge'
 import { tutorialTarget } from '../components/TutorialTarget'
-import { BuyRepetitionDialog } from './BuyRepetitionDialog'
+import { BuyBoxesDialog } from './BuyBoxesDialog'
 import { EditPrescriptionDialog } from './EditPrescriptionDialog'
 import { NewPrescriptionDialog } from './NewPrescriptionDialog'
 import { type PrescriptionItem, prescriptionsUiState } from './prescriptionsState'
@@ -48,6 +57,7 @@ export function PrescriptionsScreen({
   const [isDialogOpen, setDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [buyingId, setBuyingId] = useState<number | null>(null)
+  const [buyingCount, setBuyingCount] = useState(0)
   const focused = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -81,8 +91,11 @@ export function PrescriptionsScreen({
                 item={item}
                 isHighlighted={item.prescription.id === focusedPrescriptionId}
                 isFirst={index === 0}
-                onOrderRepetition={() => repository.orderRepetition(item.prescription.id)}
-                onBuyRepetition={() => setBuyingId(item.prescription.id)}
+                onOrderBoxes={() => repository.orderBoxes(item.prescription.id)}
+                onBuyBoxes={count => {
+                  setBuyingId(item.prescription.id)
+                  setBuyingCount(count)
+                }}
                 onEdit={() => setEditingId(item.prescription.id)}
                 onOpenBox={onOpenBox}
               />
@@ -105,11 +118,11 @@ export function PrescriptionsScreen({
         />
       )}
       {buying && (
-        <BuyRepetitionDialog
-          boxCount={buying.prescription.boxesPerRepetition}
-          firstBoxNumber={nextBoxNumber(buying.prescription)}
+        <BuyBoxesDialog
+          boxCount={buyingCount}
+          firstBoxNumber={buying.nextBoxNumber}
           onSave={expiryDates => {
-            repository.buyRepetition(buying.prescription.id, expiryDates)
+            repository.buyBoxes(buying.prescription.id, buyingCount, expiryDates)
             setBuyingId(null)
           }}
           onDismiss={() => setBuyingId(null)}
@@ -138,25 +151,30 @@ function PrescriptionCard({
   item,
   isHighlighted,
   isFirst,
-  onOrderRepetition,
-  onBuyRepetition,
+  onOrderBoxes,
+  onBuyBoxes,
   onEdit,
   onOpenBox,
 }: {
   item: PrescriptionItem
   isHighlighted: boolean
   isFirst: boolean
-  onOrderRepetition: () => void
-  onBuyRepetition: () => void
+  onOrderBoxes: () => void
+  onBuyBoxes: (count: number) => void
   onEdit: () => void
   onOpenBox: (boxId: number) => void
 }) {
   const strings = useStrings()
   const p: Prescription = item.prescription
-  const detail = (text: string) => <span className="body-medium text-wrap">{text}</span>
+  const repetitionCount = nextBoxCount(p)
+  const boxesAndPills = (boxes: number, pills: number) => strings.t(
+    'prescriptions_boxes_pills',
+    strings.plural('prescriptions_box_count', boxes, boxes),
+    strings.plural('prescriptions_pill_count', pills, pills),
+  )
   return (
     <RecordCard
-      tone={PRESCRIPTION_TONES[p.status]}
+      tone={PRESCRIPTION_TONES[prescriptionStatus(p)]}
       isHighlighted={isHighlighted}
       onEdit={onEdit}
       attributes={isFirst ? tutorialTarget('FIRST_PRESCRIPTION') : undefined}
@@ -164,20 +182,30 @@ function PrescriptionCard({
       <div className="row">
         <span className="title-medium grow">{strings.t('prescriptions_prescribed_date', strings.date(p.prescribedDate))}</span>
         <StatusBadge
-          status={strings.t(STATUS_LABELS[p.status])}
-          amount={strings.plural('prescriptions_repetitions', p.repetitionsTotal, p.repetitionsBought, p.repetitionsTotal)}
-          currentAmount={p.repetitionsBought}
+          status={strings.t(STATUS_LABELS[prescriptionStatus(p)])}
+          amount={strings.plural('prescriptions_boxes_left', p.boxesTotal, boxesLeft(p), p.boxesTotal)}
+          currentAmount={boxesLeft(p)}
         />
       </div>
-      {detail(strings.t('prescriptions_medication', p.medication))}
-      {detail(strings.t('prescriptions_prescribed_by', p.prescribedBy))}
-      {detail(strings.t('pharmacy_label', p.pharmacy))}
-      {detail(strings.t('prescriptions_per_box', p.pillsPerBox))}
-      {detail(strings.t('prescriptions_per_repetition', p.boxesPerRepetition, pillsPerRepetition(p)))}
-      {detail(strings.t('prescriptions_total', boxesTotal(p), prescriptionPillsTotal(p)))}
-      {p.orderedDate && detail(strings.t('prescriptions_ordered_date', strings.date(p.orderedDate)))}
-      {p.boughtFirstDate && detail(strings.t('prescriptions_bought_first', strings.date(p.boughtFirstDate)))}
-      {p.boughtLastDate && detail(strings.t('prescriptions_bought_last', strings.date(p.boughtLastDate)))}
+      <dl className="detail-table">
+        {([
+          ['prescriptions_medication', p.medication],
+          ['prescriptions_prescribed_by', p.prescribedBy],
+          ['pharmacy_label', p.pharmacy],
+          ['prescriptions_per_box', String(p.pillsPerBox)],
+          ['prescriptions_per_repetition', boxesAndPills(p.boxesPerRepetition, pillsPerRepetition(p))],
+          ['prescriptions_total', boxesAndPills(p.boxesTotal, prescriptionPillsTotal(p))],
+          ['prescriptions_ordered_date', p.orderedDate && strings.date(p.orderedDate)],
+          ['prescriptions_bought_first', p.boughtFirstDate && strings.date(p.boughtFirstDate)],
+          ['prescriptions_bought_last', p.boughtLastDate && strings.date(p.boughtLastDate)],
+        ] satisfies [string, string | null][]).map(([label, value]) => value !== null && (
+          <Fragment key={label}>
+            <dt className="label-large">{strings.t(label)}</dt>
+            <dd className="body-medium text-wrap">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {p.notes && <NotesText notes={p.notes} />}
       {item.boxes.length > 0 && (
         <>
           <span className="label-large">{strings.t('prescriptions_linked_boxes')}</span>
@@ -195,11 +223,17 @@ function PrescriptionCard({
         </>
       )}
       <div className="flow">
-        <CardButton onClick={onOrderRepetition} disabled={!canOrder(p)}>
+        <CardButton onClick={onOrderBoxes} disabled={!canOrder(p)}>
           {strings.t('prescriptions_order')}
         </CardButton>
-        <CardButton onClick={onBuyRepetition} disabled={!canBuy(p)} isFilled>
-          {strings.t('prescriptions_buy')}
+        {/* A repetition of one box is the same as Buy 1, so then only that one shows */}
+        {repetitionCount > 1 && (
+          <CardButton onClick={() => onBuyBoxes(repetitionCount)} isFilled>
+            {strings.t('prescriptions_buy_count', repetitionCount)}
+          </CardButton>
+        )}
+        <CardButton onClick={() => onBuyBoxes(1)} disabled={!canBuy(p)} isFilled={repetitionCount <= 1}>
+          {strings.t('prescriptions_buy_count', 1)}
         </CardButton>
       </div>
     </RecordCard>

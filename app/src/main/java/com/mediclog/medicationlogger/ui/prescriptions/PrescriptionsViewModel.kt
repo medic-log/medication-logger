@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 
-/** A prescription with the boxes bought with it. */
-data class PrescriptionItem(val prescription: Prescription, val boxes: List<Box>)
+/** A prescription with the boxes bought with it, and the number the next one bought gets. */
+data class PrescriptionItem(val prescription: Prescription, val boxes: List<Box>, val nextBoxNumber: Int)
 
 /** The prescriptions to show, and the one that a new prescription starts from. */
 data class PrescriptionsUiState(
@@ -25,7 +25,7 @@ data class PrescriptionsUiState(
     val previousPrescription: Prescription? = null,
 )
 
-/** Lists prescriptions, creates new ones, and orders and buys repetitions. */
+/** Lists prescriptions, creates new ones, and orders and buys boxes. */
 class PrescriptionsViewModel(private val repository: MedicationRepository) : ViewModel() {
     private val filter = MutableStateFlow(ListFilter.ACTIVE)
 
@@ -38,10 +38,10 @@ class PrescriptionsViewModel(private val repository: MedicationRepository) : Vie
 
     fun addPrescription(draft: PrescriptionDraft) = repository.addPrescription(draft)
 
-    fun orderRepetition(prescriptionId: Long) = repository.orderRepetition(prescriptionId)
+    fun orderBoxes(prescriptionId: Long) = repository.orderBoxes(prescriptionId)
 
-    fun buyRepetition(prescriptionId: Long, expiryDates: List<YearMonth>) =
-        repository.buyRepetition(prescriptionId, expiryDates)
+    fun buyBoxes(prescriptionId: Long, count: Int, expiryDates: List<YearMonth>) =
+        repository.buyBoxes(prescriptionId, count, expiryDates)
 
     fun editPrescription(updated: Prescription) = repository.editPrescription(updated)
 
@@ -59,7 +59,11 @@ class PrescriptionsViewModel(private val repository: MedicationRepository) : Vie
                     .thenByDescending { it.id },
             )
             .map { prescription ->
-                PrescriptionItem(prescription, data.boxes.filter { it.prescriptionId == prescription.id })
+                PrescriptionItem(
+                    prescription = prescription,
+                    boxes = data.boxes.filter { it.prescriptionId == prescription.id },
+                    nextBoxNumber = data.nextBoxNumber(prescription.id),
+                )
             },
         previousPrescription = data.prescriptions.lastOrNull(),
     )

@@ -34,7 +34,7 @@ describe('ReminderCalculator', () => {
   })
 
   test("disabled reminders aren't scheduled", () => {
-    const data = D.of({ reminderSettings: ALL_REMINDERS_OFF }).addPrescription(draft, today).orderRepetition(1, today)
+    const data = D.of({ reminderSettings: ALL_REMINDERS_OFF }).addPrescription(draft, today).orderBoxes(1, today)
     for (const kind of REMINDER_KINDS) {
       expect(R.nextTrigger(kind, data.data, noon)).toBeNull()
       expect(kind === 'REFILL' && R.isDue(kind, data.data, noon)).toBe(false)
@@ -84,7 +84,7 @@ describe('ReminderCalculator', () => {
 
   test('pickup reminder fires the chosen days after ordering, then daily until bought', () => {
     const ordered = D.of({ reminderSettings: settings({ isPickupEnabled: true, pickupDaysAfterOrder: 3 }) })
-      .addPrescription(draft, today).orderRepetition(1, today)
+      .addPrescription(draft, today).orderBoxes(1, today)
     const dueDay = plusDays(today, 3)
     expect(R.nextTrigger('PICKUP', ordered.data, noon)).toBe(atTime(dueDay, '09:00'))
     expect(R.isDue('PICKUP', ordered.data, noon)).toBe(false)
@@ -99,7 +99,7 @@ describe('ReminderCalculator', () => {
     expect(R.runOutDate(emptyData(), morning)).toBeNull()
   })
 
-  test('run-out date counts one pill a day, including repetitions not bought', () => {
+  test('run-out date counts one pill a day, including boxes not bought', () => {
     const data = new D().addPrescription(draft, today).buyRepetition(1, today).data
     expect(R.pillsRemaining(data)).toBe(60)
     expect(R.runOutDate(data, morning)).toBe(plusDays(today, 60))

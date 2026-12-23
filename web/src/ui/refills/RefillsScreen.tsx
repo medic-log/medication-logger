@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { MedicationMiss, MissKind } from '../../data/models'
 import { isMissed } from '../../data/models'
-import { toLocalTime } from '../../data/time'
+import { isPartial } from '../../data/MedicationData'
+import { dayOfWeek, toLocalTime } from '../../data/time'
 import { useStrings } from '../../i18n/i18n'
 import { useNow, useRepositoryState, useServices } from '../AppServices'
 import { OutlinedButton } from '../components/Buttons'
 import { LinkIconButton } from '../components/LinkIconButton'
+import { NotesText } from '../components/Notes'
 import { RecordCard } from '../components/RecordCard'
 import { BoldNumber } from '../components/StatusBadge'
 import { TimePickerDialog } from '../components/TimeSelector'
@@ -71,7 +73,7 @@ export function RefillsScreen({
         <EditRefillDialog
           refill={editing.refill}
           maxAmount={editing.maxAmount}
-          leftRange={editing.leftRange}
+          hasBox={editing.box !== null}
           onSave={updated => {
             repository.editRefill(updated)
             setEditingKey(null)
@@ -158,8 +160,8 @@ function RefillCard({
   return (
     <RecordCard onEdit={() => onEdit(entry.key)} attributes={attributes}>
       <div className="row center">
-        <span className="title-medium grow">{strings.date(refill.date)}</span>
-        {refill.isPartial && <span className="badge-partial label-medium">{strings.t('refills_partial')}</span>}
+        <span className="title-medium grow">{`${strings.date(refill.date)} ${refill.time} (${strings.dayShortName(dayOfWeek(refill.date))})`}</span>
+        {isPartial(refill) && <span className="badge-partial label-medium">{strings.t('refills_partial')}</span>}
       </div>
       <div className="row center" style={{ gap: 4 }}>
         <div className="column grow">
@@ -178,6 +180,7 @@ function RefillCard({
           label={entry.box ? strings.t('link_box_number', entry.box.boxNumber) : undefined}
         />
       </div>
+      {refill.notes && <NotesText notes={refill.notes} />}
     </RecordCard>
   )
 }

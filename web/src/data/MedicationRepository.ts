@@ -52,13 +52,12 @@ export class MedicationRepository {
     changeOffset(this.clock(), this.utcOffset(), this.state.data.reminderSettings.utcOffset ?? this.utcOffset())
 
   addPrescription = (draft: PrescriptionDraft) => this.change(it => actions.addPrescription(it, draft, this.today()))
-  orderRepetition = (id: number) => this.change(it => actions.orderRepetition(it, id, this.today()))
-  buyRepetition = (id: number, expiryDates: YearMonth[] = []) =>
-    this.change(it => actions.buyRepetition(it, id, this.today(), expiryDates))
+  orderBoxes = (id: number) => this.change(it => actions.orderBoxes(it, id, this.today()))
+  buyBoxes = (id: number, count: number, expiryDates: YearMonth[] = []) =>
+    this.change(it => actions.buyBoxes(it, id, count, this.today(), expiryDates))
   refillWeekly = (boxId: number) => this.change(it => actions.refillWeekly(it, boxId, this.clock()))
   refillPartial = (boxId: number) => this.change(it => actions.refillPartial(it, boxId, this.clock()))
   saveAsExtra = (boxId: number) => this.change(it => actions.saveAsExtra(it, boxId))
-  setBoxNotes = (boxId: number, notes: string) => this.change(it => actions.setBoxNotes(it, boxId, notes))
   backToInventory = (boxId: number) => this.change(it => actions.backToInventory(it, boxId))
   logMiss = (kind: MissKind, time: LocalTime | null = null) =>
     this.change(it => actions.logMiss(it, kind, this.clock(), time))

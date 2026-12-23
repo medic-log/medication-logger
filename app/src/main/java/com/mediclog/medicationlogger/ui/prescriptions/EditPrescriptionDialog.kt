@@ -11,15 +11,15 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.mediclog.medicationlogger.R
 import com.mediclog.medicationlogger.data.Prescription
 import com.mediclog.medicationlogger.ui.components.DialogField
+import com.mediclog.medicationlogger.ui.components.DialogNotesField
 import com.mediclog.medicationlogger.ui.components.RecordEditDialog
-import com.mediclog.medicationlogger.ui.components.countOrNull
 import com.mediclog.medicationlogger.ui.components.dateOrNull
 import com.mediclog.medicationlogger.ui.components.isOptionalDate
 import com.mediclog.medicationlogger.ui.components.positiveCountOrNull
 import com.mediclog.medicationlogger.ui.theme.MedicationLoggerTheme
 import java.time.LocalDate
 
-/** Edits every field of a [prescription] by hand, or deletes it. */
+/** Edits a [prescription]'s fields by hand, except what follows from its boxes, or deletes it. */
 @Composable
 fun EditPrescriptionDialog(
     prescription: Prescription,
@@ -35,21 +35,17 @@ fun EditPrescriptionDialog(
     var pharmacy by rememberSaveable { mutableStateOf(prescription.pharmacy) }
     var pillsPerBox by rememberSaveable { mutableStateOf(prescription.pillsPerBox.toString()) }
     var boxesPerRepetition by rememberSaveable { mutableStateOf(prescription.boxesPerRepetition.toString()) }
-    var repetitionsTotal by rememberSaveable { mutableStateOf(prescription.repetitionsTotal.toString()) }
-    var repetitionsBought by rememberSaveable { mutableStateOf(prescription.repetitionsBought.toString()) }
+    var boxesTotal by rememberSaveable { mutableStateOf(prescription.boxesTotal.toString()) }
     var orderedDate by rememberSaveable { mutableStateOf(prescription.orderedDate?.toString().orEmpty()) }
-    var boughtFirstDate by rememberSaveable { mutableStateOf(prescription.boughtFirstDate?.toString().orEmpty()) }
-    var boughtLastDate by rememberSaveable { mutableStateOf(prescription.boughtLastDate?.toString().orEmpty()) }
+    var notes by rememberSaveable { mutableStateOf(prescription.notes) }
 
-    val total = repetitionsTotal.positiveCountOrNull()
-    val bought = repetitionsBought.countOrNull()?.takeIf { total != null && it <= total }
+    val total = boxesTotal.positiveCountOrNull()?.takeIf { it >= prescription.boxesBought }
     val date = prescribedDate.dateOrNull()
     val pills = pillsPerBox.positiveCountOrNull()
     val boxes = boxesPerRepetition.positiveCountOrNull()
-    val areOptionalDatesValid = listOf(orderedDate, boughtFirstDate, boughtLastDate).all { it.isOptionalDate() }
     val updated = if (
-        date != null && pills != null && boxes != null && total != null && bought != null &&
-        medication.isNotBlank() && doctor.isNotBlank() && pharmacy.isNotBlank() && areOptionalDatesValid
+        date != null && pills != null && boxes != null && total != null &&
+        medication.isNotBlank() && doctor.isNotBlank() && pharmacy.isNotBlank() && orderedDate.isOptionalDate()
     ) {
         prescription.copy(
             prescribedDate = date,
@@ -58,11 +54,9 @@ fun EditPrescriptionDialog(
             pharmacy = pharmacy.trim(),
             pillsPerBox = pills,
             boxesPerRepetition = boxes,
-            repetitionsTotal = total,
-            repetitionsBought = bought,
+            boxesTotal = total,
             orderedDate = orderedDate.dateOrNull(),
-            boughtFirstDate = boughtFirstDate.dateOrNull(),
-            boughtLastDate = boughtLastDate.dateOrNull(),
+            notes = notes,
         )
     } else {
         null
@@ -110,18 +104,11 @@ fun EditPrescriptionDialog(
             isError = boxes == null,
         )
         DialogField(
-            repetitionsTotal,
-            { repetitionsTotal = it },
-            R.string.prescriptions_field_repetitions_total,
+            boxesTotal,
+            { boxesTotal = it },
+            R.string.prescriptions_field_boxes_total,
             isNumber = true,
             isError = total == null,
-        )
-        DialogField(
-            repetitionsBought,
-            { repetitionsBought = it },
-            R.string.edit_field_repetitions_bought,
-            isNumber = true,
-            isError = bought == null,
         )
         DialogField(
             orderedDate,
@@ -129,18 +116,7 @@ fun EditPrescriptionDialog(
             R.string.edit_field_ordered_date,
             isError = !orderedDate.isOptionalDate(),
         )
-        DialogField(
-            boughtFirstDate,
-            { boughtFirstDate = it },
-            R.string.edit_field_bought_first_date,
-            isError = !boughtFirstDate.isOptionalDate(),
-        )
-        DialogField(
-            boughtLastDate,
-            { boughtLastDate = it },
-            R.string.edit_field_bought_last_date,
-            isError = !boughtLastDate.isOptionalDate(),
-        )
+        DialogNotesField(notes, { notes = it })
     }
 }
 
@@ -157,7 +133,7 @@ private fun EditPrescriptionDialogPreview() {
                 pharmacy = "Corner pharmacy",
                 pillsPerBox = 30,
                 boxesPerRepetition = 3,
-                repetitionsTotal = 2,
+                boxesTotal = 6,
             ),
             hasBoxes = true,
             onSave = {},

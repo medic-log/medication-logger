@@ -33,7 +33,7 @@ export function reminderNotification(kind: ReminderKind, data: MedicationData, s
         title,
         text: strings.t(
           data.prescriptions.some(canBuy)
-            ? 'reminders_notification_run_out_repetition_text'
+            ? 'reminders_notification_run_out_buy_text'
             : 'reminders_notification_run_out_text',
           strings.date(date),
         ),

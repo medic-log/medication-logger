@@ -5,8 +5,8 @@ import { TextButton } from '../components/Buttons'
 import { Dialog } from '../components/Dialog'
 import { MonthSelector } from '../components/MonthSelector'
 
-/** Asks the expiry date of each of a repetition's [boxCount] boxes, numbered from [firstBoxNumber], before buying. */
-export function BuyRepetitionDialog({
+/** Asks the expiry date of each of the [boxCount] boxes being bought, numbered from [firstBoxNumber], before buying. */
+export function BuyBoxesDialog({
   boxCount,
   firstBoxNumber,
   onSave,

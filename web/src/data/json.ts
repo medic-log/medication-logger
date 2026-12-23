@@ -2,9 +2,9 @@
 // between the two apps and the web app's saved data has the Android file's shape.
 // Like org.json's put(), a null link or date leaves its key out; a miss's time is written as null.
 import { DATE_STYLES, DEFAULT_REMINDER_SETTINGS } from './models'
-import type { Box, MedicationMiss, MissKind, Prescription, PrescriptionStatus, Refill, ReminderSettings } from './models'
-import { type MedicationData, emptyData } from './MedicationData'
-import { DAYS_OF_WEEK, type DayOfWeek, parseDate, parseOffset, parseTime, parseYearMonth } from './time'
+import type { Box, MedicationMiss, MissKind, Prescription, Refill, ReminderSettings } from './models'
+import { type MedicationData, emptyData, withPrescriptionTotals } from './MedicationData'
+import { DAYS_OF_WEEK, type DayOfWeek, type LocalTime, parseDate, parseOffset, parseTime, parseYearMonth } from './time'
 
 /** Thrown when the JSON isn't the app's, like org.json's JSONException or a DateTimeParseException. */
 export class DataFormatError extends Error {}
@@ -35,22 +35,29 @@ export function dataToJson(data: MedicationData): Json {
   }
 }
 
-/** Reads what [recordsToJson] writes, with everything else at its default. */
-export function jsonToRecords(json: unknown): MedicationData {
+/**
+ * Reads what [recordsToJson] writes, with everything else at its default. What follows from the boxes is worked out
+ * again, as older files stored it and hand-edited ones can disagree. Refills saved before they had a time are given
+ * [refillTime], the refill time in Settings, and keep it from the next save on.
+ */
+export function jsonToRecords(json: unknown, refillTime: LocalTime): MedicationData {
   const root = object(json)
-  return emptyData({
-    prescriptions: array(root, 'prescriptions').map(toPrescription),
-    boxes: array(root, 'boxes').map(toBox),
-    refills: array(root, 'refills').map(toRefill),
-    misses: array(root, 'misses').map(toMiss),
-  })
+  return withPrescriptionTotals(
+    emptyData({
+      prescriptions: array(root, 'prescriptions').map(toPrescription),
+      boxes: array(root, 'boxes').map(toBox),
+      refills: array(root, 'refills').map(it => toRefill(it, refillTime)),
+      misses: array(root, 'misses').map(toMiss),
+    }),
+  )
 }
 
 export function jsonToData(json: unknown): MedicationData {
   const root = object(json)
+  const reminderSettings = toReminderSettings(object(root.reminderSettings))
   return {
-    ...jsonToRecords(root),
-    reminderSettings: toReminderSettings(object(root.reminderSettings)),
+    ...jsonToRecords(root, reminderSettings.refillTime),
+    reminderSettings,
     // Files saved before the tutorial existed show it once too
     isTutorialDone: optBoolean(root, 'isTutorialDone', false),
     // Files saved before the date style could be chosen show year-month-day, as the app did then
@@ -58,7 +65,8 @@ export function jsonToData(json: unknown): MedicationData {
   }
 }
 
-function prescriptionToJson(p: Prescription): Json {
+// What follows from the boxes isn't written, as it's worked out again when read
+function prescriptionToJson({ boxesBought: _, boughtFirstDate: __, boughtLastDate: ___, ...p }: Prescription): Json {
   return withoutNulls({ ...p })
 }
 
@@ -74,11 +82,11 @@ function missToJson(miss: MedicationMiss): Json {
   return { id: miss.id, date: miss.date, kind: miss.kind, time: miss.time }
 }
 
-const PRESCRIPTION_STATUSES: PrescriptionStatus[] = ['NOT_STARTED', 'ORDERED', 'IN_PROGRESS', 'FINISHED']
 const MISS_KINDS: MissKind[] = ['MISSED', 'DELAYED']
 
 function toPrescription(json: unknown): Prescription {
   const o = object(json)
+  const boxesPerRepetition = int(o, 'boxesPerRepetition')
   return {
     id: int(o, 'id'),
     // Files and exports from before it was added don't have it
@@ -87,13 +95,16 @@ function toPrescription(json: unknown): Prescription {
     prescribedBy: string(o, 'prescribedBy'),
     pharmacy: string(o, 'pharmacy'),
     pillsPerBox: int(o, 'pillsPerBox'),
-    boxesPerRepetition: int(o, 'boxesPerRepetition'),
-    repetitionsTotal: int(o, 'repetitionsTotal'),
-    status: oneOf(o, 'status', PRESCRIPTION_STATUSES),
+    boxesPerRepetition,
+    // Files saved before boxes were counted have whole repetitions instead
+    boxesTotal: 'boxesTotal' in o ? int(o, 'boxesTotal') : int(o, 'repetitionsTotal') * boxesPerRepetition,
     orderedDate: dateOrNull(o, 'orderedDate'),
-    boughtFirstDate: dateOrNull(o, 'boughtFirstDate'),
-    boughtLastDate: dateOrNull(o, 'boughtLastDate'),
-    repetitionsBought: int(o, 'repetitionsBought'),
+    // Worked out from the boxes in jsonToRecords
+    boughtFirstDate: null,
+    boughtLastDate: null,
+    boxesBought: 0,
+    // Files saved before notes existed don't have them
+    notes: optString(o, 'notes', ''),
   }
 }
 
@@ -114,16 +125,19 @@ function toBox(json: unknown): Box {
   }
 }
 
-function toRefill(json: unknown): Refill {
+function toRefill(json: unknown, defaultTime: LocalTime): Refill {
   const o = object(json)
   return {
     id: int(o, 'id'),
     boxId: intOrNull(o, 'boxId'),
     prescriptionId: intOrNull(o, 'prescriptionId'),
     date: date(o, 'date'),
+    // Files saved before refills had a time get the refill time in Settings, kept from the next save on
+    time: 'time' in o ? time(o, 'time') : defaultTime,
     amount: int(o, 'amount'),
     amountRemaining: int(o, 'amountRemaining'),
-    isPartial: boolean(o, 'isPartial'),
+    // Files saved before notes existed don't have them
+    notes: optString(o, 'notes', ''),
   }
 }
 

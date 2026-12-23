@@ -23,7 +23,7 @@ class MedicationExportTest {
 
     @Test
     fun `records are read back as they were exported`() {
-        assertEquals(records, MedicationExport.read(MedicationExport.write(records)))
+        assertEquals(records, MedicationExport.read(MedicationExport.write(records), LocalTime.of(20, 0)))
     }
 
     @Test
@@ -38,7 +38,17 @@ class MedicationExportTest {
 
     @Test
     fun `text that isn't an export is rejected`() {
-        assertNull(MedicationExport.read("not json"))
-        assertNull(MedicationExport.read("{}"))
+        assertNull(MedicationExport.read("not json", LocalTime.of(20, 0)))
+        assertNull(MedicationExport.read("{}", LocalTime.of(20, 0)))
+    }
+
+    @Test
+    fun `refills exported before they had a time are given the refill time`() {
+        val json = JSONObject(MedicationExport.write(records))
+        json.getJSONArray("refills").getJSONObject(0).remove("time")
+
+        val read = MedicationExport.read(json.toString(), LocalTime.of(19, 15))
+
+        assertEquals(LocalTime.of(19, 15), read?.refills?.single()?.time)
     }
 }

@@ -29,7 +29,7 @@ object AppViewModelProvider {
                 pharmacy = application.getString(R.string.tutorial_sample_pharmacy),
                 pillsPerBox = 30,
                 boxesPerRepetition = 2,
-                repetitionsTotal = 3,
+                boxesTotal = 6,
             )
             MainViewModel(application.repository, application.clock, sampleDraft) {
                 // The debug build can't install the release, and its tests mustn't reach the network

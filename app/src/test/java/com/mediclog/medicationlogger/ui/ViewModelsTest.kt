@@ -9,6 +9,7 @@ import com.mediclog.medicationlogger.data.MedicationRepository
 import com.mediclog.medicationlogger.data.PrescriptionDraft
 import com.mediclog.medicationlogger.data.Refill
 import com.mediclog.medicationlogger.data.ReminderSettings
+import com.mediclog.medicationlogger.data.buyRepetition
 import com.mediclog.medicationlogger.ui.boxes.BoxesViewModel
 import com.mediclog.medicationlogger.ui.components.ListFilter
 import com.mediclog.medicationlogger.ui.main.AppTab
@@ -194,7 +195,7 @@ class ViewModelsTest {
         val viewModel = PrescriptionsViewModel(repository)
         viewModel.addPrescription(draft)
         viewModel.addPrescription(draft.copy(prescribedBy = "Dr Second"))
-        viewModel.buyRepetition(1, emptyList())
+        viewModel.buyBoxes(1, 1, emptyList())
 
         assertEquals(listOf(2L), viewModel.uiState.value.items.map { it.prescription.id })
 
@@ -207,7 +208,7 @@ class ViewModelsTest {
     @Test
     fun `boxes filter shows only those in use, and all lists finished ones last`() {
         val viewModel = BoxesViewModel(repository, clock)
-        repository.addPrescription(draft.copy(pillsPerBox = 7, boxesPerRepetition = 3))
+        repository.addPrescription(draft.copy(pillsPerBox = 7, boxesPerRepetition = 3, boxesTotal = 3))
         repository.buyRepetition(1)
         viewModel.refillWeekly(1)
         viewModel.saveAsExtra(2)
@@ -226,13 +227,13 @@ class ViewModelsTest {
     fun `prescriptions sort by status, then newest first`() {
         val viewModel = PrescriptionsViewModel(repository)
         viewModel.addPrescription(draft)
-        viewModel.addPrescription(draft.copy(repetitionsTotal = 2))
+        viewModel.addPrescription(draft.copy(boxesTotal = 2))
         viewModel.addPrescription(draft)
         viewModel.addPrescription(draft)
         viewModel.addPrescription(draft)
-        viewModel.buyRepetition(1, emptyList())
-        viewModel.buyRepetition(2, emptyList())
-        viewModel.orderRepetition(3)
+        viewModel.buyBoxes(1, 1, emptyList())
+        viewModel.buyBoxes(2, 1, emptyList())
+        viewModel.orderBoxes(3)
 
         viewModel.setFilter(ListFilter.ALL)
 
@@ -241,7 +242,7 @@ class ViewModelsTest {
 
     @Test
     fun `boxes sort by status, then oldest date, then number`() {
-        val twoBoxes = draft.copy(boxesPerRepetition = 2)
+        val twoBoxes = draft.copy(boxesPerRepetition = 2, boxesTotal = 2)
         val data = MedicationData()
             .addPrescription(twoBoxes, today)
             .addPrescription(twoBoxes.copy(pillsPerBox = 7), today)
@@ -278,7 +279,7 @@ class ViewModelsTest {
     @Test
     fun `boxes extra filter shows only extra boxes`() {
         val viewModel = BoxesViewModel(repository, clock)
-        repository.addPrescription(draft.copy(pillsPerBox = 7, boxesPerRepetition = 3))
+        repository.addPrescription(draft.copy(pillsPerBox = 7, boxesPerRepetition = 3, boxesTotal = 3))
         repository.buyRepetition(1)
         viewModel.saveAsExtra(2)
 
@@ -290,7 +291,7 @@ class ViewModelsTest {
     @Test
     fun `box items hold their refills, and the pending amount lasts the lot until the next refill`() {
         val viewModel = BoxesViewModel(repository, clock)
-        repository.addPrescription(draft.copy(pillsPerBox = 4, boxesPerRepetition = 2))
+        repository.addPrescription(draft.copy(pillsPerBox = 4, boxesPerRepetition = 2, boxesTotal = 2))
         repository.buyRepetition(1)
 
         // Monday noon, so six doses are left before Sunday's refill
@@ -327,7 +328,7 @@ class ViewModelsTest {
     }
 
     private fun partial(id: Long, amount: Int, date: LocalDate = today) =
-        Refill(id, 1, 1, date, amount, 0, isPartial = true)
+        Refill(id, 1, 1, date, LocalTime.of(20, 0), amount, 0)
 
     private fun logOf(vararg refills: Refill, misses: List<MedicationMiss> = emptyList()): List<RefillLogEntry> {
         val data = MedicationData(refills = refills.toList(), misses = misses)
@@ -341,6 +342,12 @@ class ViewModelsTest {
             is RefillLogEntry.RefillGroupEntry -> entry.refills.map { it.refill.id }
             is RefillLogEntry.MissEntry -> emptyList()
         }
+    }
+
+    @Test
+    fun `refills on one day are in time order`() {
+        val log = logOf(partial(1, 3).copy(time = LocalTime.of(21, 0)), partial(2, 3).copy(time = LocalTime.of(9, 0)))
+        assertEquals(listOf(listOf(1L), listOf(2L)), log.ids())
     }
 
     @Test
@@ -362,7 +369,7 @@ class ViewModelsTest {
 
     @Test
     fun `a full refill between partial ones keeps them apart`() {
-        val full = Refill(2, 1, 1, today, 7, 0)
+        val full = Refill(2, 1, 1, today, LocalTime.of(20, 0), 7, 0)
 
         assertEquals(listOf(listOf(3L), listOf(2L), listOf(1L)), logOf(partial(1, 4), full, partial(3, 3)).ids())
     }
@@ -388,6 +395,13 @@ class ViewModelsTest {
     @Test
     fun `a missed dose joins the refill before it, on top`() {
         val log = logOf(partial(1, 7), misses = listOf(missed(1, today.plusDays(2))))
+
+        assertEquals(listOf(listOf("miss-1", "refill-1")), log.keys())
+    }
+
+    @Test
+    fun `a dose joins a refill made earlier on its day, before the pill time`() {
+        val log = logOf(partial(1, 7).copy(time = LocalTime.of(1, 0)), misses = listOf(missed(1)))
 
         assertEquals(listOf(listOf("miss-1", "refill-1")), log.keys())
     }
@@ -445,7 +459,7 @@ class ViewModelsTest {
 
         repository.addPrescription(draft)
         viewModel.updateSettings(ReminderSettings(isPickupEnabled = true, pickupDaysAfterOrder = 2))
-        repository.orderRepetition(1)
+        repository.orderBoxes(1)
 
         val state = viewModel.uiState.value
         assertTrue(state.settings.isPickupEnabled)

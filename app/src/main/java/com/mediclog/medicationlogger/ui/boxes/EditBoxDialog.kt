@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.mediclog.medicationlogger.R
 import com.mediclog.medicationlogger.data.Box
 import com.mediclog.medicationlogger.ui.components.DialogField
+import com.mediclog.medicationlogger.ui.components.DialogNotesField
 import com.mediclog.medicationlogger.ui.components.MonthSelector
 import com.mediclog.medicationlogger.ui.components.RecordEditDialog
 import com.mediclog.medicationlogger.ui.components.countOrNull
@@ -37,6 +38,7 @@ fun EditBoxDialog(
     var expiryDate by rememberSaveable { mutableStateOf(box.expiryDate) }
     var pillsLeft by rememberSaveable { mutableStateOf(box.pillsLeft.toString()) }
     var pillsTotal by rememberSaveable { mutableStateOf(box.pillsTotal.toString()) }
+    var notes by rememberSaveable { mutableStateOf(box.notes) }
 
     val number = boxNumber.positiveCountOrNull()
     val date = boughtDate.dateOrNull()
@@ -52,6 +54,7 @@ fun EditBoxDialog(
             expiryDate = expiryDate,
             pillsLeft = left,
             pillsTotal = total,
+            notes = notes,
         )
     } else {
         null
@@ -105,6 +108,7 @@ fun EditBoxDialog(
             isNumber = true,
             isError = total == null,
         )
+        DialogNotesField(notes, { notes = it })
     }
 }
 

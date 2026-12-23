@@ -5,7 +5,7 @@ import java.time.YearMonth
 
 /**
  * A box of pills bought with a prescription; [prescriptionId] is null once that's deleted.
- * [notes] say what an extra box is kept for, and are cleared when it goes back to the inventory.
+ * [notes] are the user's, such as what an extra box is kept for.
  */
 data class Box(
     val id: Long,

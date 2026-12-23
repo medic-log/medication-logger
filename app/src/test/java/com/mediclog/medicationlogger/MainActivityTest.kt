@@ -83,19 +83,19 @@ class MainActivityTest {
 
     private fun openTab(id: Int) = tab(id).performClick()
 
-    private fun addPrescription(pillsPerBox: Int, boxesPerRepetition: Int, repetitions: Int) {
+    private fun addPrescription(pillsPerBox: Int, boxesPerRepetition: Int, boxesTotal: Int) {
         composeRule.onNodeWithContentDescription(string(R.string.prescriptions_new)).performClick()
         fillField(R.string.prescriptions_field_medication, "Test medication")
         fillField(R.string.prescriptions_field_doctor, "Dr Test")
         fillField(R.string.prescriptions_field_pharmacy, "Test Pharmacy")
         fillField(R.string.prescriptions_field_pills_per_box, pillsPerBox.toString())
         fillField(R.string.prescriptions_field_boxes_per_repetition, boxesPerRepetition.toString())
-        fillField(R.string.prescriptions_field_repetitions_total, repetitions.toString())
+        fillField(R.string.prescriptions_field_boxes_total, boxesTotal.toString())
         tap(string(R.string.prescriptions_save))
     }
 
-    private fun buyRepetition() {
-        tap(string(R.string.prescriptions_buy))
+    private fun buyBoxes(count: Int = 1) {
+        tap(string(R.string.prescriptions_buy_count, count))
         // The first date chosen fills in the rest
         composeRule.onAllNodes(hasText(string(R.string.month_selector_empty, ""), substring = true))
             .onFirst()
@@ -104,8 +104,22 @@ class MainActivityTest {
         tap(string(R.string.prescriptions_save))
     }
 
+    // Cards show some field labels too, so it's the one that takes text
     private fun fillField(labelId: Int, value: String) =
-        composeRule.onNodeWithText(string(labelId)).performTextReplacement(value)
+        composeRule.onNode(hasText(string(labelId)) and hasSetTextAction()).performTextReplacement(value)
+
+    private fun assertFieldValue(value: String) =
+        composeRule.onNode(hasText(value) and hasSetTextAction()).assertExists()
+
+    private fun boxesAndPills(boxes: Int, pills: Int) = string(
+        R.string.prescriptions_boxes_pills,
+        plural(R.plurals.prescriptions_box_count, boxes, boxes),
+        plural(R.plurals.prescriptions_pill_count, pills, pills),
+    )
+
+    // A card's label and its value, in one row
+    private fun assertDetail(labelId: Int, value: String) =
+        composeRule.onNode(hasText(string(labelId)) and hasText(value)).assertIsDisplayed()
 
     private fun monthName(month: Month) = month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
 
@@ -159,26 +173,28 @@ class MainActivityTest {
         openTab(R.string.main_tab_prescriptions)
         assertShown(string(R.string.prescriptions_empty_active))
 
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 3, repetitions = 2)
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 3, boxesTotal = 6)
 
         assertShown(string(R.string.prescriptions_prescribed_date, today))
-        assertShown(string(R.string.prescriptions_prescribed_by, "Dr Test"))
-        assertShown(string(R.string.pharmacy_label, "Test Pharmacy"))
-        assertShown(string(R.string.prescriptions_per_repetition, 3, 90))
-        assertShown(string(R.string.prescriptions_total, 6, 180))
+        assertDetail(R.string.prescriptions_prescribed_by, "Dr Test")
+        assertDetail(R.string.pharmacy_label, "Test Pharmacy")
+        assertDetail(R.string.prescriptions_per_repetition, boxesAndPills(3, 90))
+        assertDetail(R.string.prescriptions_total, boxesAndPills(6, 180))
         val notStarted = string(R.string.prescriptions_status_not_started)
         assertShown(notStarted)
 
         tap(string(R.string.prescriptions_order))
-        assertShown(string(R.string.prescriptions_status_ordered))
-        assertShown(plural(R.plurals.prescriptions_repetitions, 2, 0, 2))
+        // The order date's label can read the same as the status
+        composeRule.onAllNodesWithText(string(R.string.prescriptions_status_ordered)).onFirst().assertIsDisplayed()
+        assertDetail(R.string.prescriptions_ordered_date, today)
+        assertShown(plural(R.plurals.prescriptions_boxes_left, 6, 6, 6))
         composeRule.onNodeWithText(string(R.string.prescriptions_order)).assertIsNotEnabled()
 
-        buyRepetition()
+        buyBoxes(3)
         assertShown(string(R.string.prescriptions_status_in_progress))
-        assertShown(plural(R.plurals.prescriptions_repetitions, 2, 1, 2))
-        assertShown(string(R.string.prescriptions_bought_first, today))
-        assertShown(string(R.string.prescriptions_bought_last, today))
+        assertShown(plural(R.plurals.prescriptions_boxes_left, 6, 3, 6))
+        assertDetail(R.string.prescriptions_bought_first, today)
+        assertDetail(R.string.prescriptions_bought_last, today)
         assertShown(string(R.string.link_box_number, 1))
         assertShown(string(R.string.link_box_number, 3))
 
@@ -189,20 +205,24 @@ class MainActivityTest {
         composeRule.onAllNodesWithText(plural(R.plurals.boxes_pills_left, 30, 30, 30)).onFirst().assertIsDisplayed()
 
         openTab(R.string.main_tab_prescriptions)
-        buyRepetition()
+        buyBoxes(1)
+        assertShown(plural(R.plurals.prescriptions_boxes_left, 6, 2, 6))
+        // Only two are left, so the repetition button buys those
+        buyBoxes(2)
         // Now finished, so only under "All"
         tap(string(R.string.filter_all))
         assertShown(string(R.string.link_box_number, 4))
         assertShown(string(R.string.link_box_number, 6))
-        composeRule.onNodeWithText(string(R.string.prescriptions_buy)).assertIsNotEnabled()
+        composeRule.onNodeWithText(string(R.string.prescriptions_buy_count, 1)).assertIsNotEnabled()
+        composeRule.onAllNodesWithText(string(R.string.prescriptions_buy_count, 2)).assertCountEquals(0)
     }
 
     @Test
     fun `buying asks each box's expiry date, starting them all from the first one entered`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 3, repetitions = 1)
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 3, boxesTotal = 3)
 
-        tap(string(R.string.prescriptions_buy))
+        tap(string(R.string.prescriptions_buy_count, 3))
         composeRule.onNodeWithText(string(R.string.prescriptions_save)).assertIsNotEnabled()
         assertEquals(0, data.boxes.size)
 
@@ -228,9 +248,9 @@ class MainActivityTest {
     @Test
     fun `cancelling the expiry dates doesn't buy`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 1)
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1)
 
-        tap(string(R.string.prescriptions_buy))
+        tap(string(R.string.prescriptions_buy_count, 1))
         tap(string(R.string.prescriptions_cancel))
 
         assertTrue(data.boxes.isEmpty())
@@ -249,15 +269,15 @@ class MainActivityTest {
     @Test
     fun `a new prescription starts from the previous values`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 28, boxesPerRepetition = 2, repetitions = 5)
+        addPrescription(pillsPerBox = 28, boxesPerRepetition = 2, boxesTotal = 10)
 
         composeRule.onNodeWithContentDescription(string(R.string.prescriptions_new)).performClick()
 
-        composeRule.onNodeWithText("Dr Test").assertExists()
-        composeRule.onNodeWithText("Test Pharmacy").assertExists()
-        composeRule.onNodeWithText("28").assertExists()
-        composeRule.onNodeWithText("2").assertExists()
-        composeRule.onNodeWithText("5").assertExists()
+        assertFieldValue("Dr Test")
+        assertFieldValue("Test Pharmacy")
+        assertFieldValue("28")
+        assertFieldValue("2")
+        assertFieldValue("10")
         composeRule.onNodeWithText(string(R.string.prescriptions_save)).assertIsEnabled()
     }
 
@@ -283,13 +303,13 @@ class MainActivityTest {
             ),
         )
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 4, boxesPerRepetition = 1, repetitions = 1)
-        buyRepetition()
+        addPrescription(pillsPerBox = 4, boxesPerRepetition = 1, boxesTotal = 1)
+        buyBoxes()
         // The filter hides the finished prescription
         composeRule.onNodeWithContentDescription(string(R.string.prescriptions_new)).performClick()
         composeRule.onNodeWithText("4").performTextReplacement("30")
         tap(string(R.string.prescriptions_save))
-        buyRepetition()
+        buyBoxes()
         openTab(R.string.main_tab_boxes)
 
         val pending = plural(R.plurals.boxes_refill_partial_pending, 3, 3)
@@ -314,8 +334,8 @@ class MainActivityTest {
     @Test
     fun `links open the linked prescription and box, highlighted`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 1)
-        buyRepetition()
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1)
+        buyBoxes()
         openTab(R.string.main_tab_boxes)
         composeRule.onAllNodesWithText(string(R.string.boxes_refill_weekly)).onFirst().performClick()
 
@@ -342,8 +362,8 @@ class MainActivityTest {
     @Test
     fun `a box saved as extra leaves the active list, can't be refilled and can go back`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 1)
-        buyRepetition()
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1)
+        buyBoxes()
         openTab(R.string.main_tab_boxes)
 
         tap(string(R.string.boxes_save_as_extra))
@@ -363,8 +383,8 @@ class MainActivityTest {
     @Test
     fun `the filter hides finished prescriptions until all is selected`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 1)
-        buyRepetition()
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1)
+        buyBoxes()
         val prescribedOn = string(R.string.prescriptions_prescribed_date, today)
         assertNotShown(prescribedOn)
 
@@ -399,8 +419,8 @@ class MainActivityTest {
 
     private fun addBox() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 1)
-        buyRepetition()
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1)
+        buyBoxes()
         openTab(R.string.main_tab_boxes)
     }
 
@@ -541,7 +561,7 @@ class MainActivityTest {
     @Test
     fun `holding a prescription card edits it`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 2)
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 2)
 
         hold(string(R.string.prescriptions_prescribed_date, today))
         fillField(R.string.prescriptions_field_pharmacy, "Other Pharmacy")
@@ -551,33 +571,20 @@ class MainActivityTest {
     }
 
     @Test
-    fun `a refill's pills left can be edited, and its box follows`() {
+    fun `changing a refill's amount shows and saves its pills left and partial flag`() {
         addBox()
         composeRule.onAllNodesWithText(string(R.string.boxes_refill_weekly)).onFirst().performClick()
         openTab(R.string.main_tab_refills)
 
         hold(refillBox(23))
-        composeRule.onNodeWithText(string(R.string.edit_field_refill_left_range, 0, 30))
-            .performTextReplacement("20")
-        tap(string(R.string.edit_save))
-
-        assertEquals(20, data.refills.single().amountRemaining)
-        assertEquals(7, data.refills.single().amount)
-        assertEquals(20, data.boxes.single().pillsLeft)
-    }
-
-    @Test
-    fun `changing a refill's amount updates its pills left in the dialog`() {
-        addBox()
-        composeRule.onAllNodesWithText(string(R.string.boxes_refill_weekly)).onFirst().performClick()
-        openTab(R.string.main_tab_refills)
-
-        hold(refillBox(23))
+        composeRule.onNodeWithText(string(R.string.edit_refill_partial_no)).assertExists()
         composeRule.onNodeWithText(string(R.string.edit_field_refill_amount, 30)).performTextReplacement("5")
-        composeRule.onNodeWithText("25").assertExists()
+        composeRule.onNodeWithText(string(R.string.edit_refill_pills_left, 25)).assertExists()
+        composeRule.onNodeWithText(string(R.string.edit_refill_partial_yes)).assertExists()
         tap(string(R.string.edit_save))
 
         assertEquals(5, data.refills.single().amount)
+        assertEquals(25, data.refills.single().amountRemaining)
         assertEquals(25, data.boxes.single().pillsLeft)
     }
 
@@ -597,6 +604,10 @@ class MainActivityTest {
 
     @Test
     fun `a missed dose the day after a refill joins it as one pill less, and is still edited on its own`() {
+        // The pill at midnight, so today's comes before the refill whenever the test runs
+        (composeRule.activity.application as MedicationLoggerApplication).repository.updateReminderSettings(
+            ReminderSettings(pillTime = LocalTime.MIDNIGHT),
+        )
         addBox()
         composeRule.onAllNodesWithText(string(R.string.boxes_refill_weekly)).onFirst().performClick()
         openTab(R.string.main_tab_refills)
@@ -736,7 +747,7 @@ class MainActivityTest {
     @Test
     fun `reminders tab shows when medication runs out`() {
         openTab(R.string.main_tab_prescriptions)
-        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, repetitions = 1)
+        addPrescription(pillsPerBox = 30, boxesPerRepetition = 1, boxesTotal = 1)
 
         openTab(R.string.main_tab_settings)
 

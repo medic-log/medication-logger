@@ -31,13 +31,11 @@
     <string name="edit_box_title">Edit box</string>
     <string name="edit_box_delete_message">Delete its refills too, or keep the refills and only delete the box? It can\'t be undone.</string>
     <string name="edit_refill_title">Edit refill</string>
+    <string name="edit_refill_time_dialog_title">When did you refill it?</string>
     <string name="edit_refill_delete_message">Its pills go back to the box. It can\'t be undone.</string>
     <string name="edit_miss_title">Edit dose</string>
     <string name="edit_field_prescribed_date">Prescribed (YYYY-MM-DD)</string>
-    <string name="edit_field_repetitions_bought">Repetitions bought</string>
     <string name="edit_field_ordered_date">Ordered (YYYY-MM-DD, optional)</string>
-    <string name="edit_field_bought_first_date">First bought (YYYY-MM-DD, optional)</string>
-    <string name="edit_field_bought_last_date">Last bought (YYYY-MM-DD, optional)</string>
     <string name="edit_field_box_number">Box number</string>
     <string name="edit_field_bought_date">Bought (YYYY-MM-DD)</string>
     <string name="edit_field_open_date">Opened (YYYY-MM-DD, optional)</string>
@@ -50,31 +48,40 @@
     <string name="edit_field_pills_left">Pills left</string>
     <string name="edit_field_pills_total">Pills in total</string>
     <string name="edit_field_date">Date (YYYY-MM-DD)</string>
-    <string name="edit_field_refill_amount">Pills (up to %1$d)</string>
-    <string name="edit_field_refill_left">Pills left</string>
-    <string name="edit_field_refill_left_range">Pills left (%1$d to %2$d)</string>
-    <string name="edit_field_partial">Partial refill</string>
-    <string name="pharmacy_label">Pharmacy: %1$s</string>
+    <string name="edit_field_refill_amount">Pill amount (up to %1$d)</string>
+    <string name="edit_refill_pills_left">Pills left in box: %1$d</string>
+    <string name="edit_refill_partial_yes">Partial refill: yes</string>
+    <string name="edit_refill_partial_no">Partial refill: no</string>
+    <string name="pharmacy_label">Pharmacy</string>
 
     <string name="prescriptions_new">New prescription</string>
     <string name="prescriptions_empty_active">No active prescriptions. Add one with New prescription, or choose All to see finished ones.</string>
     <string name="prescriptions_empty_all">No prescriptions yet. Add one with New prescription.</string>
     <string name="prescriptions_prescribed_date">Prescribed %1$s</string>
-    <string name="prescriptions_medication">Medication: %1$s</string>
-    <string name="prescriptions_prescribed_by">Prescribed by: %1$s</string>
-    <string name="prescriptions_ordered_date">Ordered: %1$s</string>
-    <string name="prescriptions_bought_first">First bought: %1$s</string>
-    <string name="prescriptions_bought_last">Last bought: %1$s</string>
-    <plurals name="prescriptions_repetitions">
-        <item quantity="one">%1$d/%2$d rep</item>
-        <item quantity="other">%1$d/%2$d reps</item>
+    <string name="prescriptions_medication">Medication</string>
+    <string name="prescriptions_prescribed_by">Prescribed by</string>
+    <string name="prescriptions_ordered_date">Ordered</string>
+    <string name="prescriptions_bought_first">First bought</string>
+    <string name="prescriptions_bought_last">Last bought</string>
+    <plurals name="prescriptions_boxes_left">
+        <item quantity="one">%1$d/%2$d box left</item>
+        <item quantity="other">%1$d/%2$d boxes left</item>
     </plurals>
-    <string name="prescriptions_per_box">Pills per box: %1$d</string>
-    <string name="prescriptions_per_repetition">Per repetition: boxes %1$d, pills %2$d</string>
-    <string name="prescriptions_total">In total: boxes %1$d, pills %2$d</string>
+    <string name="prescriptions_per_box">Pills per box</string>
+    <plurals name="prescriptions_box_count">
+        <item quantity="one">%1$d box</item>
+        <item quantity="other">%1$d boxes</item>
+    </plurals>
+    <plurals name="prescriptions_pill_count">
+        <item quantity="one">%1$d pill</item>
+        <item quantity="other">%1$d pills</item>
+    </plurals>
+    <string name="prescriptions_per_repetition">Per repetition</string>
+    <string name="prescriptions_total">In total</string>
+    <string name="prescriptions_boxes_pills">%1$s (%2$s)</string>
     <string name="prescriptions_linked_boxes">Boxes:</string>
-    <string name="prescriptions_order">Order repetition</string>
-    <string name="prescriptions_buy">Buy repetition</string>
+    <string name="prescriptions_order">Order</string>
+    <string name="prescriptions_buy_count">Buy %1$d</string>
     <string name="prescriptions_status_not_started">Not started</string>
     <string name="prescriptions_status_ordered">Ordered</string>
     <string name="prescriptions_status_in_progress">In progress</string>
@@ -84,24 +91,24 @@
     <string name="prescriptions_field_pharmacy">Pharmacy</string>
     <string name="prescriptions_field_pills_per_box">Pills per box</string>
     <string name="prescriptions_field_boxes_per_repetition">Boxes per repetition</string>
-    <string name="prescriptions_field_repetitions_total">Repetitions</string>
+    <string name="prescriptions_field_boxes_total">Total boxes</string>
     <string name="prescriptions_save">Save</string>
     <string name="prescriptions_expiry_title">Expiry dates</string>
     <!-- The number names the box, it doesn't count anything -->
     <string name="prescriptions_expiry_field" tools:ignore="PluralsCandidate">Box #%1$d expires</string>
     <string name="prescriptions_cancel">Cancel</string>
 
-    <string name="boxes_empty_active">No active boxes. Buy a repetition in Prescriptions, or choose All to see finished and extra boxes.</string>
-    <string name="boxes_empty_all">No boxes yet. Buy a repetition in Prescriptions to add some.</string>
+    <string name="boxes_empty_active">No active boxes. Buy boxes in Prescriptions, or choose All to see finished and extra boxes.</string>
+    <string name="boxes_empty_all">No boxes yet. Buy boxes in Prescriptions to add some.</string>
     <string name="boxes_empty_extra">No extra boxes. Use Save as extra on a box to set it aside.</string>
     <plurals name="boxes_pills_left">
-        <item quantity="one">%1$d/%2$d pill</item>
-        <item quantity="other">%1$d/%2$d pills</item>
+        <item quantity="one">%1$d/%2$d pill left</item>
+        <item quantity="other">%1$d/%2$d pills left</item>
     </plurals>
     <string name="boxes_refills_title">Refills:</string>
     <string name="boxes_opened">Opened: %1$s</string>
     <string name="boxes_expires">Expires: %1$s</string>
-    <string name="boxes_notes_label">Notes</string>
+    <string name="notes_label">Notes</string>
     <string name="boxes_refill_weekly">Weekly refill</string>
     <string name="boxes_save_as_extra">Save as extra</string>
     <string name="boxes_back_to_inventory">Back to inventory</string>
@@ -218,7 +225,7 @@
     <string name="tutorial_tabs_title">Tabs</string>
     <string name="tutorial_tabs_text">Prescriptions, Boxes and Refills hold your records. Boxes is where you\'ll be most of the time. Settings holds the reminders.</string>
     <string name="tutorial_prescription_title">Prescriptions</string>
-    <string name="tutorial_prescription_text">A card shows a prescription\'s status and repetitions. Order the next repetition, then Buy it to add its boxes.</string>
+    <string name="tutorial_prescription_text">A card shows a prescription\'s status and the boxes bought. Order more, then Buy a repetition\'s boxes, or Buy 1 for a single box.</string>
     <string name="tutorial_add_title">Add new</string>
     <string name="tutorial_add_text">Add a prescription here when you get one.</string>
     <string name="tutorial_box_title">Boxes</string>
@@ -250,11 +257,11 @@
     <string name="reminders_time_confirm">OK</string>
     <string name="reminders_time_cancel">Cancel</string>
     <string name="reminders_pickup_title">Pickup</string>
-    <string name="reminders_pickup_summary">Days after ordering a repetition, repeated daily until it\'s bought.</string>
+    <string name="reminders_pickup_summary">Days after ordering, repeated daily until you buy boxes.</string>
     <string name="reminders_pickup_next">Pick up from: %1$s</string>
     <string name="reminders_pickup_none">Nothing is ordered right now.</string>
     <string name="reminders_run_out_title">Running out</string>
-    <string name="reminders_run_out_summary">Days before the pills you\'ve bought run out, to get your next repetition or a new prescription. Repeated daily until you have more.</string>
+    <string name="reminders_run_out_summary">Days before the pills you\'ve bought run out, to get more boxes or a new prescription. Repeated daily until you have more.</string>
     <string name="reminders_run_out_date">Runs out around %1$s</string>
     <string name="reminders_run_out_none">Add a prescription to estimate when you\'ll run out.</string>
     <string name="reminders_expiry_title">Expiry</string>
@@ -276,10 +283,10 @@
     <string name="reminders_notification_refill_title">Time for your weekly refill</string>
     <string name="reminders_notification_refill_text">Refill your pills for the week.</string>
     <string name="reminders_notification_pickup_title">Pick up your medication</string>
-    <string name="reminders_notification_pickup_text">Your ordered repetition should be ready at the pharmacy.</string>
+    <string name="reminders_notification_pickup_text">Your order should be ready at the pharmacy.</string>
     <string name="reminders_notification_run_out_title">Running out of medication</string>
     <string name="reminders_notification_run_out_text">You need a new prescription: your medication runs out around %1$s.</string>
-    <string name="reminders_notification_run_out_repetition_text">Get your next repetition: your pills run out around %1$s.</string>
+    <string name="reminders_notification_run_out_buy_text">Get more boxes: your pills run out around %1$s.</string>
     <string name="reminders_notification_expiry_title">Medication expiring</string>
     <string name="reminders_notification_expiry_text">Box %1$s expires %2$s.</string>
     <plurals name="reminders_days">
@@ -287,8 +294,8 @@
         <item quantity="other">%1$d days</item>
     </plurals>
     <plurals name="reminders_pills_remaining">
-        <item quantity="one">%1$d pill to go, including repetitions not bought yet.</item>
-        <item quantity="other">%1$d pills to go, including repetitions not bought yet.</item>
+        <item quantity="one">%1$d pill to go, including boxes not bought yet.</item>
+        <item quantity="other">%1$d pills to go, including boxes not bought yet.</item>
     </plurals>
     <string name="time_zone_changed_title">Time zone changed</string>
     <string name="time_zone_changed_text">Your time zone changed from %1$s to %2$s. Your reminders stay at the same moments as before, so their times have shifted:</string>

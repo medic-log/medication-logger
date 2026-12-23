@@ -71,7 +71,7 @@ class MedicationRepositoryTest {
         assertEquals(1, repository.data.value.prescriptions.size)
 
         store.isFailing = false
-        repository.orderRepetition(1)
+        repository.orderBoxes(1)
         assertFalse(repository.isSaveFailed.value)
         assertEquals(repository.data.value, store.saved)
     }

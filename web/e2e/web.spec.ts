@@ -48,7 +48,7 @@ test("an Android app export imports, and a file that isn't one is refused", asyn
       boughtLastDate: '2026-11-02', repetitionsBought: 1 }],
     boxes: [{ id: 1, prescriptionId: 1, boxNumber: 1, boughtDate: '2026-11-02', pillsLeft: 23, pillsTotal: 30,
       isExtra: false, openDate: '2026-11-02', expiryDate: '2028-06', notes: '' }],
-    refills: [{ id: 1, boxId: 1, prescriptionId: 1, date: '2026-11-02', amount: 7, amountRemaining: 23, isPartial: false }],
+    refills: [{ id: 1, boxId: 1, prescriptionId: 1, date: '2026-11-02', amount: 7, amountRemaining: 23 }],
     misses: [{ id: 1, date: '2026-11-03', kind: 'DELAYED', time: '09:30' }],
   }, null, 2)
   for (const [text, message] of [['not an export', 'settings_import_failed'], [android, 'settings_import_done']]) {

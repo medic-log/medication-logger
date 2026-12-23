@@ -41,6 +41,7 @@ export function TextField({
     'aria-invalid': isError || undefined,
     onChange: (event: { target: { value: string } }) => onChange(event.target.value),
     onBlur,
+    autoCapitalize,
   }
   return (
     <div className={classes.filter(Boolean).join(' ')}>
@@ -51,7 +52,6 @@ export function TextField({
           {...common}
           type={type}
           inputMode={isNumber ? 'numeric' : undefined}
-          autoCapitalize={autoCapitalize}
           onKeyDown={event => {
             if (event.key === 'Enter' && onEnter) onEnter()
           }}

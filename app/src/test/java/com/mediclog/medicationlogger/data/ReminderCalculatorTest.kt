@@ -58,7 +58,7 @@ class ReminderCalculatorTest {
     fun `disabled reminders aren't scheduled`() {
         val data = MedicationData(reminderSettings = AllRemindersOff)
             .addPrescription(draft, today)
-            .orderRepetition(1, today)
+            .orderBoxes(1, today)
 
         ReminderKind.entries.forEach { kind ->
             assertNull(ReminderCalculator.nextTrigger(kind, data, today.atTime(12, 0)))
@@ -134,7 +134,7 @@ class ReminderCalculatorTest {
     @Test
     fun `pickup reminder fires the chosen days after ordering, then daily until bought`() {
         val settings = ReminderSettings(isPickupEnabled = true, pickupDaysAfterOrder = 3)
-        val ordered = MedicationData(reminderSettings = settings).addPrescription(draft, today).orderRepetition(1, today)
+        val ordered = MedicationData(reminderSettings = settings).addPrescription(draft, today).orderBoxes(1, today)
         val dueDay = today.plusDays(3)
 
         assertEquals(
@@ -159,7 +159,7 @@ class ReminderCalculatorTest {
     }
 
     @Test
-    fun `run-out date counts one pill a day, including repetitions not bought`() {
+    fun `run-out date counts one pill a day, including boxes not bought`() {
         val data = MedicationData().addPrescription(draft, today).buyRepetition(1, today)
 
         assertEquals(60, ReminderCalculator.pillsRemaining(data))

@@ -315,7 +315,7 @@ export function SettingsScreen({
               <TextButton onClick={() => setImportText(null)}>{strings.t('edit_cancel')}</TextButton>
               <TextButton
                 onClick={() => {
-                  const records = readExport(importText)
+                  const records = readExport(importText, data.reminderSettings.refillTime)
                   setImportText(null)
                   if (records) repository.replaceRecords(records)
                   showToast(strings.t(records ? 'settings_import_done' : 'settings_import_failed'))

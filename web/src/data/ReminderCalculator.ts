@@ -2,7 +2,7 @@
 // same after a reload or a missed check.
 import type { MedicationData } from './MedicationData'
 import { lotPills } from './MedicationData'
-import { type Box, type ReminderKind, type ReminderSettings, pillsPerRepetition, repetitionsLeft } from './models'
+import { type Box, type ReminderKind, type ReminderSettings, boxesLeft } from './models'
 import {
   type LocalDate,
   type LocalDateTime,
@@ -24,9 +24,9 @@ const DAILY_REMINDER_TIME = '09:00'
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
-/** Pills that can still be taken: those in non-extra boxes and in repetitions not bought yet. */
+/** Pills that can still be taken: those in non-extra boxes and in boxes not bought yet. */
 export function pillsRemaining(data: MedicationData): number {
-  return pillsBought(data) + sum(data.prescriptions.map(it => repetitionsLeft(it) * pillsPerRepetition(it)))
+  return pillsBought(data) + sum(data.prescriptions.map(it => boxesLeft(it) * it.pillsPerBox))
 }
 
 /** The day the medication runs out at one pill a day, or null when nothing has been logged yet. */
@@ -37,7 +37,7 @@ export function runOutDate(data: MedicationData, now: LocalDateTime): LocalDate 
 
 /**
  * The day the pills already bought run out, or null when nothing has been logged yet. The run-out reminder
- * follows this date, as repetitions not bought can't be taken until someone fetches them.
+ * follows this date, as boxes not bought can't be taken until someone fetches them.
  */
 export function boughtPillsRunOutDate(data: MedicationData, now: LocalDateTime): LocalDate | null {
   const covered = coveredUntil(data, now)

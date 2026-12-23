@@ -6,7 +6,7 @@ import { readExport, writeExport } from './MedicationExport'
 import { MedicationRepository } from './MedicationRepository'
 import { DATA_KEY, LocalStorageMedicationStore, type MedicationStore } from './MedicationStore'
 import { DEFAULT_REMINDER_SETTINGS } from './models'
-import { D, draftOf } from './testing'
+import { D, buyRepetition, draftOf } from './testing'
 import { atTime } from './time'
 
 /** An in-memory Storage, as localStorage is a browser object. */
@@ -43,7 +43,7 @@ describe('LocalStorageMedicationStore', () => {
   })
 
   test('everything is read back as it was saved', () => {
-    const data = D.of({
+    const records = D.of({
       reminderSettings: {
         isRefillEnabled: true, refillDay: 'FRIDAY', refillTime: '07:45', isPickupEnabled: true,
         pickupDaysAfterOrder: 5, isRunOutEnabled: true, runOutDaysBefore: 20, isPillEnabled: true,
@@ -52,13 +52,16 @@ describe('LocalStorageMedicationStore', () => {
       dateStyle: 'LANGUAGE',
     })
       .addPrescription(draftOf('Ibuprofen "600" mg', 'Dr "Quote"', 'Pharmacy, ünï', 7, 1, 2), day)
-      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 2, 1), day)
+      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 2, 2), day)
       .buyRepetition(1, day)
-      .orderRepetition(1, day)
+      .orderBoxes(1, day)
       .buyRepetition(2, day)
       .refillWeekly(1, atTime(day, '21:00'))
       .saveAsExtra(3)
-      .setBoxNotes(3, 'For travel, "spare"')
+    const data = records
+      .editBox({ ...records.data.boxes[2], notes: 'For travel, "spare"' })
+      .editPrescription({ ...records.data.prescriptions[0], notes: 'Line one\nline "two"' })
+      .editRefill({ ...records.data.refills[0], notes: 'Ünï, "notes"' })
       .logMiss('MISSED', atTime(day, '21:00'))
       .finishTutorial().data
     store().save(data)
@@ -82,7 +85,7 @@ describe('LocalStorageMedicationStore', () => {
 
   test('open and expiry dates load back', () => {
     const data = new D()
-      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 2, 1), day)
+      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 2, 2), day)
       .buyRepetition(1, day, ['2030-01', '2031-06'])
       .refillWeekly(1, atTime(day, '21:00')).data
     store().save(data)
@@ -100,7 +103,7 @@ describe('LocalStorageMedicationStore', () => {
 
   test('boxes and refills that lost their links load back without them', () => {
     const data = new D()
-      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 2, 1), day)
+      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 2, 2), day)
       .buyRepetition(1, day)
       .refillWeekly(1, atTime(day, '21:00'))
       .refillWeekly(2, atTime(day, '21:00'))
@@ -108,6 +111,18 @@ describe('LocalStorageMedicationStore', () => {
       .deletePrescription(1, true).data
     store().save(data)
     expect(store().load()).toEqual(data)
+  })
+
+  test('refills saved before they had a time load at the refill time in Settings', () => {
+    const data = new D()
+      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 1, 1), day)
+      .buyRepetition(1, day)
+      .refillWeekly(1, atTime(day, '21:00')).data
+    store().save({ ...data, reminderSettings: { ...data.reminderSettings, refillTime: '19:15' } })
+    rewrite(json => {
+      delete json.refills[0].time
+    })
+    expect(store().load().refills[0].time).toBe('19:15')
   })
 
   test('a file saved before the pill reminder existed still loads', () => {
@@ -124,6 +139,33 @@ describe('LocalStorageMedicationStore', () => {
     store().save(new D().addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 1, 1), day).data)
     rewrite(json => { delete json.prescriptions[0].medication })
     expect(store().load().prescriptions[0].medication).toBe('')
+  })
+
+  test('a prescription saved with repetitions loads with them counted in boxes', () => {
+    const data = new D()
+      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 3, 6), day)
+      .buyRepetition(1, day).data
+    store().save(data)
+    rewrite(json => {
+      const prescription = json.prescriptions[0]
+      delete prescription.boxesTotal
+      prescription.repetitionsTotal = 2
+      prescription.repetitionsBought = 1
+    })
+    expect(store().load()).toEqual(data)
+  })
+
+  test('what follows from the boxes is worked out again when loading', () => {
+    const data = new D()
+      .addPrescription(draftOf('Test medication', 'Dr Test', 'Test Pharmacy', 30, 3, 6), day)
+      .buyBoxes(1, 3, day)
+      .refillWeekly(1, atTime(day, '21:00')).data
+    store().save(data)
+    rewrite(json => {
+      Object.assign(json.prescriptions[0], { boxesBought: 1, status: 'FINISHED', boughtFirstDate: '2020-01-01' })
+      json.refills[0].isPartial = true
+    })
+    expect(store().load()).toEqual(data)
   })
 
   const storeAt = (instant: string) => new LocalStorageMedicationStore(storage, () => new Date(instant))
@@ -159,8 +201,11 @@ describe('LocalStorageMedicationStore', () => {
     storage.setItem(DATA_KEY, android)
     const data = store().load()
     expect(data.prescriptions[0].orderedDate).toBeNull()
+    // Saved with repetitions of one box, before boxes were counted; what it bought follows from its linked boxes
+    expect(data.prescriptions[0]).toMatchObject({ boxesTotal: 2, boxesBought: 0, boughtFirstDate: null })
     expect(data.boxes[0].prescriptionId).toBeNull()
     expect(data.refills[0].prescriptionId).toBeNull()
+    expect(data.refills[0].time).toBe('20:00')
     expect(data.misses.map(it => it.time)).toEqual(['09:30', null])
     expect(data.reminderSettings).toEqual(DEFAULT_REMINDER_SETTINGS)
     expect(data.isTutorialDone).toBe(true)
@@ -176,7 +221,7 @@ describe('MedicationExport', () => {
     .logMiss('DELAYED', atTime(day, '22:00'), '23:30').data
 
   test('records are read back as they were exported', () => {
-    expect(readExport(writeExport(records))).toEqual(records)
+    expect(readExport(writeExport(records), '20:00')).toEqual(records)
   })
 
   test('settings and tutorial progress are left out', () => {
@@ -187,8 +232,14 @@ describe('MedicationExport', () => {
   })
 
   test("text that isn't an export is rejected", () => {
-    expect(readExport('not json')).toBeNull()
-    expect(readExport('{}')).toBeNull()
+    expect(readExport('not json', '20:00')).toBeNull()
+    expect(readExport('{}', '20:00')).toBeNull()
+  })
+
+  test('refills exported before they had a time are given the refill time', () => {
+    const json = JSON.parse(writeExport(records))
+    delete json.refills[0].time
+    expect(readExport(JSON.stringify(json), '19:15')!.refills[0].time).toBe('19:15')
   })
 })
 
@@ -218,7 +269,7 @@ describe('MedicationRepository', () => {
   test('changes survive a restart', () => {
     const first = repository()
     first.addPrescription(draft)
-    first.buyRepetition(1)
+    buyRepetition(first, 1)
     first.refillWeekly(1)
     first.logMiss('DELAYED')
     expect(repository().getState().data).toEqual(first.getState().data)
@@ -245,7 +296,7 @@ describe('MedicationRepository', () => {
     expect(r.getState().isSaveFailed).toBe(true)
     expect(r.getState().data.prescriptions).toHaveLength(1)
     fake.isFailing = false
-    r.orderRepetition(1)
+    r.orderBoxes(1)
     expect(r.getState().isSaveFailed).toBe(false)
     expect(fake.saved).toEqual(r.getState().data)
   })

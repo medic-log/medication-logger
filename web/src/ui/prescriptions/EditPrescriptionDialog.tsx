@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { Prescription } from '../../data/models'
 import { useStrings } from '../../i18n/i18n'
-import { countOrNull, dateOrNull, isOptionalDate, positiveCountOrNull } from '../components/fieldParsing'
+import { dateOrNull, isOptionalDate, positiveCountOrNull } from '../components/fieldParsing'
+import { NotesField } from '../components/Notes'
 import { RecordEditDialog } from '../components/RecordEditDialog'
 import { TextField } from '../components/TextField'
 
-/** Edits every field of a [prescription] by hand, or deletes it. */
+/** Edits a [prescription]'s fields by hand, except what follows from its boxes, or deletes it. */
 export function EditPrescriptionDialog({
   prescription,
   hasBoxes,
@@ -26,22 +27,18 @@ export function EditPrescriptionDialog({
   const [pharmacy, setPharmacy] = useState(prescription.pharmacy)
   const [pillsPerBox, setPillsPerBox] = useState(String(prescription.pillsPerBox))
   const [boxesPerRepetition, setBoxesPerRepetition] = useState(String(prescription.boxesPerRepetition))
-  const [repetitionsTotal, setRepetitionsTotal] = useState(String(prescription.repetitionsTotal))
-  const [repetitionsBought, setRepetitionsBought] = useState(String(prescription.repetitionsBought))
+  const [boxesTotal, setBoxesTotal] = useState(String(prescription.boxesTotal))
   const [orderedDate, setOrderedDate] = useState(prescription.orderedDate ?? '')
-  const [boughtFirstDate, setBoughtFirstDate] = useState(prescription.boughtFirstDate ?? '')
-  const [boughtLastDate, setBoughtLastDate] = useState(prescription.boughtLastDate ?? '')
+  const [notes, setNotes] = useState(prescription.notes)
 
-  const total = positiveCountOrNull(repetitionsTotal)
-  const boughtCount = countOrNull(repetitionsBought)
-  const bought = boughtCount !== null && total !== null && boughtCount <= total ? boughtCount : null
+  const totalCount = positiveCountOrNull(boxesTotal)
+  const total = totalCount !== null && totalCount >= prescription.boxesBought ? totalCount : null
   const date = dateOrNull(prescribedDate)
   const pills = positiveCountOrNull(pillsPerBox)
   const boxes = positiveCountOrNull(boxesPerRepetition)
-  const areOptionalDatesValid = [orderedDate, boughtFirstDate, boughtLastDate].every(isOptionalDate)
   const updated: Prescription | null =
-    date !== null && pills !== null && boxes !== null && total !== null && bought !== null &&
-    medication.trim() && doctor.trim() && pharmacy.trim() && areOptionalDatesValid
+    date !== null && pills !== null && boxes !== null && total !== null &&
+    medication.trim() && doctor.trim() && pharmacy.trim() && isOptionalDate(orderedDate)
       ? {
           ...prescription,
           prescribedDate: date,
@@ -50,11 +47,9 @@ export function EditPrescriptionDialog({
           pharmacy: pharmacy.trim(),
           pillsPerBox: pills,
           boxesPerRepetition: boxes,
-          repetitionsTotal: total,
-          repetitionsBought: bought,
+          boxesTotal: total,
           orderedDate: dateOrNull(orderedDate),
-          boughtFirstDate: dateOrNull(boughtFirstDate),
-          boughtLastDate: dateOrNull(boughtLastDate),
+          notes,
         }
       : null
 
@@ -81,11 +76,9 @@ export function EditPrescriptionDialog({
         isNumber
         isError={boxes === null}
       />
-      <TextField value={repetitionsTotal} onChange={setRepetitionsTotal} label={strings.t('prescriptions_field_repetitions_total')} isNumber isError={total === null} />
-      <TextField value={repetitionsBought} onChange={setRepetitionsBought} label={strings.t('edit_field_repetitions_bought')} isNumber isError={bought === null} />
+      <TextField value={boxesTotal} onChange={setBoxesTotal} label={strings.t('prescriptions_field_boxes_total')} isNumber isError={total === null} />
       <TextField value={orderedDate} onChange={setOrderedDate} label={strings.t('edit_field_ordered_date')} isError={!isOptionalDate(orderedDate)} />
-      <TextField value={boughtFirstDate} onChange={setBoughtFirstDate} label={strings.t('edit_field_bought_first_date')} isError={!isOptionalDate(boughtFirstDate)} />
-      <TextField value={boughtLastDate} onChange={setBoughtLastDate} label={strings.t('edit_field_bought_last_date')} isError={!isOptionalDate(boughtLastDate)} />
+      <NotesField value={notes} onChange={setNotes} />
     </RecordEditDialog>
   )
 }

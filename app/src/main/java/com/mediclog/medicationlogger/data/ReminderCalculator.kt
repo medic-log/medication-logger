@@ -11,9 +11,9 @@ object ReminderCalculator {
     // Pickup, run-out and expiry reminders have only a number of days, so they arrive at a fixed time
     private val DAILY_REMINDER_TIME = LocalTime.of(9, 0)
 
-    /** Pills that can still be taken: those in non-extra boxes and in repetitions not bought yet. */
+    /** Pills that can still be taken: those in non-extra boxes and in boxes not bought yet. */
     fun pillsRemaining(data: MedicationData): Int =
-        pillsBought(data) + data.prescriptions.sumOf { it.repetitionsLeft * it.pillsPerRepetition }
+        pillsBought(data) + data.prescriptions.sumOf { it.boxesLeft * it.pillsPerBox }
 
     /** The day the medication runs out at one pill a day, or null when nothing has been logged yet. */
     fun runOutDate(data: MedicationData, now: LocalDateTime): LocalDate? =
@@ -21,7 +21,7 @@ object ReminderCalculator {
 
     /**
      * The day the pills already bought run out, or null when nothing has been logged yet. The run-out reminder
-     * follows this date, as repetitions not bought can't be taken until someone fetches them.
+     * follows this date, as boxes not bought can't be taken until someone fetches them.
      */
     fun boughtPillsRunOutDate(data: MedicationData, now: LocalDateTime): LocalDate? =
         coveredUntil(data, now)?.plusDays(pillsBought(data).toLong())

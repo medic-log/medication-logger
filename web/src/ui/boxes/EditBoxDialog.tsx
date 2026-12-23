@@ -4,6 +4,7 @@ import type { YearMonth } from '../../data/time'
 import { useStrings } from '../../i18n/i18n'
 import { countOrNull, dateOrNull, isOptionalDate, positiveCountOrNull } from '../components/fieldParsing'
 import { MonthSelector } from '../components/MonthSelector'
+import { NotesField } from '../components/Notes'
 import { RecordEditDialog } from '../components/RecordEditDialog'
 import { TextField } from '../components/TextField'
 
@@ -28,6 +29,7 @@ export function EditBoxDialog({
   const [expiryDate, setExpiryDate] = useState<YearMonth | null>(box.expiryDate)
   const [pillsLeft, setPillsLeft] = useState(String(box.pillsLeft))
   const [pillsTotal, setPillsTotal] = useState(String(box.pillsTotal))
+  const [notes, setNotes] = useState(box.notes)
 
   const number = positiveCountOrNull(boxNumber)
   const date = dateOrNull(boughtDate)
@@ -36,7 +38,16 @@ export function EditBoxDialog({
   const left = leftCount !== null && total !== null && leftCount <= total ? leftCount : null
   const updated: Box | null =
     number !== null && date !== null && total !== null && left !== null && isOptionalDate(openDate)
-      ? { ...box, boxNumber: number, boughtDate: date, openDate: dateOrNull(openDate), expiryDate, pillsLeft: left, pillsTotal: total }
+      ? {
+          ...box,
+          boxNumber: number,
+          boughtDate: date,
+          openDate: dateOrNull(openDate),
+          expiryDate,
+          pillsLeft: left,
+          pillsTotal: total,
+          notes,
+        }
       : null
 
   return (
@@ -56,6 +67,7 @@ export function EditBoxDialog({
       <MonthSelector month={expiryDate} label={strings.t('edit_field_expiry_date')} onMonthChange={setExpiryDate} canClear />
       <TextField value={pillsLeft} onChange={setPillsLeft} label={strings.t('edit_field_pills_left')} isNumber isError={left === null} />
       <TextField value={pillsTotal} onChange={setPillsTotal} label={strings.t('edit_field_pills_total')} isNumber isError={total === null} />
+      <NotesField value={notes} onChange={setNotes} />
     </RecordEditDialog>
   )
 }

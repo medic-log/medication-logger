@@ -49,7 +49,7 @@ describe('ReminderScheduler', () => {
     const data = emptyData({ reminderSettings: { ...settings, isPillEnabled: false, pickupDaysAfterOrder: 1 } })
     const { repository, scheduler: s } = scheduler(data)
     repository.addPrescription(draftOf('M', 'Dr', 'Ph', 30, 1, 1))
-    repository.orderRepetition(1)
+    repository.orderBoxes(1)
     now = atTime(plusDays(today, 3), '18:00')
     s.start()
     expect(shown).toEqual(['PICKUP'])

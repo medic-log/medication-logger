@@ -87,6 +87,12 @@ export class Strings {
     return new Intl.DateTimeFormat(this.language, { weekday: 'long', timeZone: 'UTC' }).format(utcDate(date))
   }
 
+  /** The weekday's short name, as DayOfWeek.getDisplayName(SHORT), without the period some languages add. */
+  dayShortName = (day: DayOfWeek): string =>
+    new Intl.DateTimeFormat(this.language, { weekday: 'short', timeZone: 'UTC' })
+      .format(utcDate(dateOf(2024, 1, 1 + DAYS_OF_WEEK.indexOf(day))))
+      .replace(/\.$/, '')
+
   /** The month's short name, as Month.getDisplayName(SHORT), without the period some languages add. */
   monthName = (month: number): string =>
     new Intl.DateTimeFormat(this.language, { month: 'short', timeZone: 'UTC' })

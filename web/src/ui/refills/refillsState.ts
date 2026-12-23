@@ -1,11 +1,8 @@
-import { type MedicationData, PILLS_PER_WEEK, lotPills } from '../../data/MedicationData'
+import { type MedicationData, PILLS_PER_WEEK, isPartial, lotPills } from '../../data/MedicationData'
 import type { Box, MedicationMiss, Refill } from '../../data/models'
-import type { LocalDate, LocalDateTime } from '../../data/time'
+import { type LocalDate, type LocalDateTime, atTime } from '../../data/time'
 
-/**
- * A refill, the box it came from, and the most it could be edited up to.
- * leftRange is what its pills left can be edited to while its box stays valid; null without a box.
- */
+/** A refill, the box it came from, and the most it could be edited up to. */
 export interface RefillEntry {
   type: 'refill'
   key: string
@@ -13,7 +10,6 @@ export interface RefillEntry {
   refill: Refill
   box: Box | null
   maxAmount: number
-  leftRange: [number, number] | null
 }
 
 /** A missed or delayed dose. */
@@ -60,6 +56,12 @@ export function groupEntry(refills: RefillEntry[], doses: MissEntry[] = []): Ref
   }
 }
 
+// When the entry's newest refill was made; before doses are stacked, an entry holds only refills
+function madeAt(entry: RefillEntry | RefillGroupEntry): LocalDateTime {
+  const refill = entry.type === 'group' ? entry.refills[0].refill : entry.refill
+  return atTime(refill.date, refill.time)
+}
+
 function missEntry(miss: MedicationMiss): MissEntry {
   return { type: 'miss', key: `miss-${miss.id}`, date: miss.date, miss }
 }
@@ -67,8 +69,8 @@ function missEntry(miss: MedicationMiss): MissEntry {
 /** The state of the refills tab, as RefillsViewModel works it out. */
 export function refillsUiState(data: MedicationData, now: LocalDateTime): RefillsUiState {
   const boxes = new Map(data.boxes.map(it => [it.id, it]))
-  // By date, then id, as an edited date can put a refill out of id order, and grouping follows the days
-  const sorted = [...data.refills].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+  // By date, time, then id, as an edited date can put a refill out of id order, and grouping follows the days
+  const sorted = [...data.refills].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id - b.id)
   const refills: RefillEntry[] = sorted.map(refill => {
     const box = refill.boxId === null ? undefined : boxes.get(refill.boxId)
     return {
@@ -78,20 +80,18 @@ export function refillsUiState(data: MedicationData, now: LocalDateTime): Refill
       refill,
       box: box ?? null,
       maxAmount: refill.amount + (box?.pillsLeft ?? 0),
-      leftRange: box
-        ? [Math.max(refill.amountRemaining - box.pillsLeft, 0), refill.amountRemaining + box.pillsTotal - box.pillsLeft]
-        : null,
     }
   })
   const refillEntries = groupingFullWeeks(refills)
-  // A dose is its day's pill, which comes before that day's refills as in lotPills, so it belongs to the last
-  // refill made before its day; until there's one, it stands alone. By date, then id, as dates can be edited.
+  // A dose is its day's pill, so as in lotPills it belongs to the last refill made before that day's pill time;
+  // until there's one, it stands alone. By date, then id, as dates can be edited.
+  const pillTime = data.reminderSettings.pillTime
   const dosesByRefill = new Map<number, MissEntry[]>()
   const misses = [...data.misses].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
   for (const dose of misses.map(missEntry)) {
     let index = -1
     refillEntries.forEach((entry, i) => {
-      if (entry.date < dose.date) index = i
+      if (madeAt(entry) < atTime(dose.date, pillTime)) index = i
     })
     dosesByRefill.set(index, [...(dosesByRefill.get(index) ?? []), dose])
   }
@@ -129,7 +129,7 @@ function fullWeekFrom(refills: RefillEntry[], start: number): RefillEntry[] | nu
   let pills = 0
   for (let end = start; end < refills.length; end++) {
     const refill = refills[end].refill
-    if (!refill.isPartial || refill.date !== refills[start].refill.date) return null
+    if (!isPartial(refill) || refill.date !== refills[start].refill.date) return null
     pills += refill.amount
     if (pills === PILLS_PER_WEEK) return end > start ? refills.slice(start, end + 1) : null
     if (pills > PILLS_PER_WEEK) return null

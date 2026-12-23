@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { type BoxStatus, type Refill, boxStatus, canRefill, canSaveAsExtra } from '../../data/models'
+import { isPartial } from '../../data/MedicationData'
 import { type Strings, useStrings } from '../../i18n/i18n'
 import { useNow, useRepositoryState, useServices } from '../AppServices'
 import { CardButton } from '../components/Buttons'
 import { FilterSelector } from '../components/FilterSelector'
 import { LinkIconButton } from '../components/LinkIconButton'
 import type { ListFilter } from '../components/ListFilter'
+import { NotesText } from '../components/Notes'
 import { RecordCard } from '../components/RecordCard'
 import { StatusBadge, type StatusTone } from '../components/StatusBadge'
-import { TextField } from '../components/TextField'
 import { tutorialTarget } from '../components/TutorialTarget'
 import { type BoxItem, boxesUiState } from './boxesState'
 import { EditBoxDialog } from './EditBoxDialog'
@@ -85,7 +86,6 @@ export function BoxesScreen({
               onRefillPartial={() => repository.refillPartial(item.box.id)}
               onSaveAsExtra={() => repository.saveAsExtra(item.box.id)}
               onBackToInventory={() => repository.backToInventory(item.box.id)}
-              onNotesChange={notes => repository.setBoxNotes(item.box.id, notes)}
               onEdit={() => setEditingId(item.box.id)}
               onOpenPrescription={
                 item.box.prescriptionId !== null ? () => onOpenPrescription(item.box.prescriptionId!) : null
@@ -122,7 +122,6 @@ function BoxCard({
   onRefillPartial,
   onSaveAsExtra,
   onBackToInventory,
-  onNotesChange,
   onEdit,
   onOpenPrescription,
 }: {
@@ -134,7 +133,6 @@ function BoxCard({
   onRefillPartial: () => void
   onSaveAsExtra: () => void
   onBackToInventory: () => void
-  onNotesChange: (notes: string) => void
   onEdit: () => void
   onOpenPrescription: (() => void) | null
 }) {
@@ -162,12 +160,12 @@ function BoxCard({
           currentAmount={box.pillsLeft}
         />
       </div>
-      {box.isExtra && <BoxNotesField notes={box.notes} onNotesChange={onNotesChange} />}
+      {box.notes && <NotesText notes={box.notes} />}
       <div className="row bottom">
         <div className="column grow">
           {item.refills.length > 0 && (
             <>
-              <span className="label-large" style={box.isExtra ? { paddingTop: 4 } : undefined}>
+              <span className="label-large" style={box.notes ? { paddingTop: 4 } : undefined}>
                 {strings.t('boxes_refills_title')}
               </span>
               {item.refills.map(refill => (
@@ -211,30 +209,8 @@ function BoxCard({
   )
 }
 
-/** Notes typed on the card, saved when the field loses focus or Enter is pressed. */
-function BoxNotesField({ notes, onNotesChange }: { notes: string; onNotesChange: (notes: string) => void }) {
-  const strings = useStrings()
-  const [text, setText] = useState(notes)
-  // Changes from elsewhere, such as an import, replace what's shown
-  useEffect(() => setText(notes), [notes])
-  const save = () => {
-    if (text.trim() !== notes) onNotesChange(text)
-  }
-  return (
-    <TextField
-      value={text}
-      onChange={setText}
-      label={strings.t('boxes_notes_label')}
-      className="on-card"
-      autoCapitalize="sentences"
-      onBlur={save}
-      onEnter={() => (document.activeElement as HTMLElement | null)?.blur()}
-    />
-  )
-}
-
 function refillSummary(refill: Refill, strings: Strings): string {
   const amounts = strings.plural('refills_amount', refill.amount, refill.amount, refill.amountRemaining)
   const line = `${strings.date(refill.date)}: ${amounts}`
-  return refill.isPartial ? strings.t('refills_partial_suffix', line) : line
+  return isPartial(refill) ? strings.t('refills_partial_suffix', line) : line
 }

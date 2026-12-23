@@ -28,13 +28,11 @@
     <string name="edit_box_title">Doosje bewerken</string>
     <string name="edit_box_delete_message">Ook de aanvullingen verwijderen, of ze houden en alleen het doosje verwijderen? Dit kan niet ongedaan worden gemaakt.</string>
     <string name="edit_refill_title">Aanvulling bewerken</string>
+    <string name="edit_refill_time_dialog_title">Wanneer heb je aangevuld?</string>
     <string name="edit_refill_delete_message">De pillen gaan terug in het doosje. Dit kan niet ongedaan worden gemaakt.</string>
     <string name="edit_miss_title">Dosis bewerken</string>
     <string name="edit_field_prescribed_date">Voorgeschreven (JJJJ-MM-DD)</string>
-    <string name="edit_field_repetitions_bought">Herhalingen gekocht</string>
     <string name="edit_field_ordered_date">Besteld (JJJJ-MM-DD, optioneel)</string>
-    <string name="edit_field_bought_first_date">Eerst gekocht (JJJJ-MM-DD, optioneel)</string>
-    <string name="edit_field_bought_last_date">Laatst gekocht (JJJJ-MM-DD, optioneel)</string>
     <string name="edit_field_box_number">Doosnummer</string>
     <string name="edit_field_bought_date">Gekocht (JJJJ-MM-DD)</string>
     <string name="edit_field_open_date">Geopend (JJJJ-MM-DD, optioneel)</string>
@@ -47,31 +45,40 @@
     <string name="edit_field_pills_left">Pillen over</string>
     <string name="edit_field_pills_total">Pillen in totaal</string>
     <string name="edit_field_date">Datum (JJJJ-MM-DD)</string>
-    <string name="edit_field_refill_amount">Pillen (tot %1$d)</string>
-    <string name="edit_field_refill_left">Pillen over</string>
-    <string name="edit_field_refill_left_range">Pillen over (%1$d tot %2$d)</string>
-    <string name="edit_field_partial">Gedeeltelijke aanvulling</string>
-    <string name="pharmacy_label">Apotheek: %1$s</string>
+    <string name="edit_field_refill_amount">Aantal pillen (tot %1$d)</string>
+    <string name="edit_refill_pills_left">Pillen over in doosje: %1$d</string>
+    <string name="edit_refill_partial_yes">Gedeeltelijke aanvulling: ja</string>
+    <string name="edit_refill_partial_no">Gedeeltelijke aanvulling: nee</string>
+    <string name="pharmacy_label">Apotheek</string>
 
     <string name="prescriptions_new">Nieuw recept</string>
     <string name="prescriptions_empty_active">Geen actieve recepten. Voeg er een toe met Nieuw recept, of kies Alle om afgeronde te zien.</string>
     <string name="prescriptions_empty_all">Nog geen recepten. Voeg er een toe met Nieuw recept.</string>
     <string name="prescriptions_prescribed_date">Voorgeschreven op %1$s</string>
-    <string name="prescriptions_medication">Medicijn: %1$s</string>
-    <string name="prescriptions_prescribed_by">Voorgeschreven door: %1$s</string>
-    <string name="prescriptions_ordered_date">Besteld: %1$s</string>
-    <string name="prescriptions_bought_first">Eerst gekocht: %1$s</string>
-    <string name="prescriptions_bought_last">Laatst gekocht: %1$s</string>
-    <plurals name="prescriptions_repetitions">
-        <item quantity="one">%1$d/%2$d herh.</item>
-        <item quantity="other">%1$d/%2$d herh.</item>
+    <string name="prescriptions_medication">Medicijn</string>
+    <string name="prescriptions_prescribed_by">Voorgeschreven door</string>
+    <string name="prescriptions_ordered_date">Besteld</string>
+    <string name="prescriptions_bought_first">Eerst gekocht</string>
+    <string name="prescriptions_bought_last">Laatst gekocht</string>
+    <plurals name="prescriptions_boxes_left">
+        <item quantity="one">%1$d/%2$d doosje over</item>
+        <item quantity="other">%1$d/%2$d doosjes over</item>
     </plurals>
-    <string name="prescriptions_per_box">Pillen per doosje: %1$d</string>
-    <string name="prescriptions_per_repetition">Per herhaling: doosjes %1$d, pillen %2$d</string>
-    <string name="prescriptions_total">In totaal: doosjes %1$d, pillen %2$d</string>
+    <string name="prescriptions_per_box">Pillen per doosje</string>
+    <plurals name="prescriptions_box_count">
+        <item quantity="one">%1$d doosje</item>
+        <item quantity="other">%1$d doosjes</item>
+    </plurals>
+    <plurals name="prescriptions_pill_count">
+        <item quantity="one">%1$d pil</item>
+        <item quantity="other">%1$d pillen</item>
+    </plurals>
+    <string name="prescriptions_per_repetition">Per herhaling</string>
+    <string name="prescriptions_total">In totaal</string>
+    <string name="prescriptions_boxes_pills">%1$s (%2$s)</string>
     <string name="prescriptions_linked_boxes">Doosjes:</string>
-    <string name="prescriptions_order">Herhaling bestellen</string>
-    <string name="prescriptions_buy">Herhaling kopen</string>
+    <string name="prescriptions_order">Bestellen</string>
+    <string name="prescriptions_buy_count">Koop %1$d</string>
     <string name="prescriptions_status_not_started">Niet begonnen</string>
     <string name="prescriptions_status_ordered">Besteld</string>
     <string name="prescriptions_status_in_progress">Bezig</string>
@@ -81,23 +88,23 @@
     <string name="prescriptions_field_pharmacy">Apotheek</string>
     <string name="prescriptions_field_pills_per_box">Pillen per doosje</string>
     <string name="prescriptions_field_boxes_per_repetition">Doosjes per herhaling</string>
-    <string name="prescriptions_field_repetitions_total">Herhalingen</string>
+    <string name="prescriptions_field_boxes_total">Doosjes in totaal</string>
     <string name="prescriptions_save">Opslaan</string>
     <string name="prescriptions_expiry_title">Houdbaarheidsdatums</string>
     <string name="prescriptions_expiry_field">Doosje #%1$d houdbaar tot</string>
     <string name="prescriptions_cancel">Annuleren</string>
 
-    <string name="boxes_empty_active">Geen actieve doosjes. Koop een herhaling in Recepten, of kies Alle om afgeronde en extra doosjes te zien.</string>
-    <string name="boxes_empty_all">Nog geen doosjes. Koop een herhaling in Recepten om er toe te voegen.</string>
+    <string name="boxes_empty_active">Geen actieve doosjes. Koop doosjes in Recepten, of kies Alle om afgeronde en extra doosjes te zien.</string>
+    <string name="boxes_empty_all">Nog geen doosjes. Koop doosjes in Recepten om er toe te voegen.</string>
     <string name="boxes_empty_extra">Geen extra doosjes. Gebruik Bewaren als extra bij een doosje om het apart te zetten.</string>
     <plurals name="boxes_pills_left">
-        <item quantity="one">%1$d/%2$d pil</item>
-        <item quantity="other">%1$d/%2$d pillen</item>
+        <item quantity="one">%1$d/%2$d pil over</item>
+        <item quantity="other">%1$d/%2$d pillen over</item>
     </plurals>
     <string name="boxes_refills_title">Aanvullingen:</string>
     <string name="boxes_opened">Geopend: %1$s</string>
     <string name="boxes_expires">Houdbaar tot: %1$s</string>
-    <string name="boxes_notes_label">Notities</string>
+    <string name="notes_label">Notities</string>
     <string name="boxes_refill_weekly">Wekelijks aanvullen</string>
     <string name="boxes_save_as_extra">Bewaren als extra</string>
     <string name="boxes_back_to_inventory">Terug naar voorraad</string>
@@ -211,7 +218,7 @@
     <string name="tutorial_tabs_title">Tabbladen</string>
     <string name="tutorial_tabs_text">Recepten, Doosjes en Aanvullingen bevatten je records. In Doosjes ben je het vaakst. Instellingen bevat de herinneringen.</string>
     <string name="tutorial_prescription_title">Recepten</string>
-    <string name="tutorial_prescription_text">Een kaart toont de status en herhalingen van een recept. Bestel de volgende herhaling en koop hem daarna om de doosjes toe te voegen.</string>
+    <string name="tutorial_prescription_text">Een kaart toont de status van een recept en de gekochte doosjes. Bestel, en koop daarna de doosjes van een herhaling, of Koop 1 voor één doosje.</string>
     <string name="tutorial_add_title">Toevoegen</string>
     <string name="tutorial_add_text">Voeg hier een recept toe als je er een krijgt.</string>
     <string name="tutorial_box_title">Doosjes</string>
@@ -243,11 +250,11 @@
     <string name="reminders_time_confirm">OK</string>
     <string name="reminders_time_cancel">Annuleren</string>
     <string name="reminders_pickup_title">Ophalen</string>
-    <string name="reminders_pickup_summary">Dagen na het bestellen van een herhaling, dagelijks herhaald tot hij gekocht is.</string>
+    <string name="reminders_pickup_summary">Dagen na het bestellen, dagelijks herhaald tot je doosjes koopt.</string>
     <string name="reminders_pickup_next">Ophalen vanaf: %1$s</string>
     <string name="reminders_pickup_none">Er is nu niets besteld.</string>
     <string name="reminders_run_out_title">Bijna op</string>
-    <string name="reminders_run_out_summary">Dagen voordat de pillen die je hebt gekocht op zijn, om je volgende herhaling of een nieuw recept te halen. Dagelijks herhaald tot je meer hebt.</string>
+    <string name="reminders_run_out_summary">Dagen voordat de pillen die je hebt gekocht op zijn, om meer doosjes of een nieuw recept te halen. Dagelijks herhaald tot je meer hebt.</string>
     <string name="reminders_run_out_date">Op rond %1$s</string>
     <string name="reminders_run_out_none">Voeg een recept toe om te schatten wanneer je pillen op zijn.</string>
     <string name="reminders_expiry_title">Houdbaarheid</string>
@@ -269,10 +276,10 @@
     <string name="reminders_notification_refill_title">Tijd om wekelijks aan te vullen</string>
     <string name="reminders_notification_refill_text">Zet je pillen voor de week klaar.</string>
     <string name="reminders_notification_pickup_title">Haal je medicatie op</string>
-    <string name="reminders_notification_pickup_text">De herhaling die je hebt besteld, zou klaar moeten liggen bij de apotheek.</string>
+    <string name="reminders_notification_pickup_text">Je bestelling zou klaar moeten liggen bij de apotheek.</string>
     <string name="reminders_notification_run_out_title">Je medicatie raakt op</string>
     <string name="reminders_notification_run_out_text">Je hebt een nieuw recept nodig: je medicatie is op rond %1$s.</string>
-    <string name="reminders_notification_run_out_repetition_text">Haal je volgende herhaling: je pillen zijn op rond %1$s.</string>
+    <string name="reminders_notification_run_out_buy_text">Haal meer doosjes: je pillen zijn op rond %1$s.</string>
     <string name="reminders_notification_expiry_title">Medicatie verloopt</string>
     <string name="reminders_notification_expiry_text">Doosje %1$s verloopt %2$s.</string>
     <plurals name="reminders_days">
@@ -280,8 +287,8 @@
         <item quantity="other">%1$d dagen</item>
     </plurals>
     <plurals name="reminders_pills_remaining">
-        <item quantity="one">Nog %1$d pil te gaan, inclusief herhalingen die nog niet gekocht zijn.</item>
-        <item quantity="other">Nog %1$d pillen te gaan, inclusief herhalingen die nog niet gekocht zijn.</item>
+        <item quantity="one">Nog %1$d pil te gaan, inclusief doosjes die nog niet gekocht zijn.</item>
+        <item quantity="other">Nog %1$d pillen te gaan, inclusief doosjes die nog niet gekocht zijn.</item>
     </plurals>
     <string name="time_zone_changed_title">Tijdzone gewijzigd</string>
     <string name="time_zone_changed_text">Je tijdzone is gewijzigd van %1$s naar %2$s. Je herinneringen blijven op dezelfde momenten als voorheen, dus hun tijden zijn verschoven:</string>

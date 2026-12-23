@@ -22,8 +22,8 @@ export function NewPrescriptionDialog({
   const [pharmacy, setPharmacy] = useState(previous?.pharmacy ?? '')
   const [pillsPerBox, setPillsPerBox] = useState(previous ? String(previous.pillsPerBox) : '')
   const [boxesPerRepetition, setBoxesPerRepetition] = useState(previous ? String(previous.boxesPerRepetition) : '')
-  const [repetitionsTotal, setRepetitionsTotal] = useState(previous ? String(previous.repetitionsTotal) : '')
-  const draft = draftOrNull(medication, doctor, pharmacy, pillsPerBox, boxesPerRepetition, repetitionsTotal)
+  const [boxesTotal, setBoxesTotal] = useState(previous ? String(previous.boxesTotal) : '')
+  const draft = draftOrNull(medication, doctor, pharmacy, pillsPerBox, boxesPerRepetition, boxesTotal)
   return (
     <Dialog
       isForm
@@ -49,9 +49,9 @@ export function NewPrescriptionDialog({
         isNumber
       />
       <TextField
-        value={repetitionsTotal}
-        onChange={setRepetitionsTotal}
-        label={strings.t('prescriptions_field_repetitions_total')}
+        value={boxesTotal}
+        onChange={setBoxesTotal}
+        label={strings.t('prescriptions_field_boxes_total')}
         isNumber
       />
     </Dialog>
@@ -64,12 +64,12 @@ function draftOrNull(
   pharmacy: string,
   pillsPerBox: string,
   boxesPerRepetition: string,
-  repetitionsTotal: string,
+  boxesTotal: string,
 ): PrescriptionDraft | null {
   const pills = positiveCountOrNull(pillsPerBox)
   const boxes = positiveCountOrNull(boxesPerRepetition)
-  const repetitions = positiveCountOrNull(repetitionsTotal)
-  if (pills === null || boxes === null || repetitions === null) return null
+  const total = positiveCountOrNull(boxesTotal)
+  if (pills === null || boxes === null || total === null) return null
   if (!medication.trim() || !doctor.trim() || !pharmacy.trim()) return null
   return {
     medication: medication.trim(),
@@ -77,6 +77,6 @@ function draftOrNull(
     pharmacy: pharmacy.trim(),
     pillsPerBox: pills,
     boxesPerRepetition: boxes,
-    repetitionsTotal: repetitions,
+    boxesTotal: total,
   }
 }

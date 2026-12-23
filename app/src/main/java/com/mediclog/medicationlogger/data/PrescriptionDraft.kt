@@ -7,5 +7,5 @@ data class PrescriptionDraft(
     val pharmacy: String,
     val pillsPerBox: Int,
     val boxesPerRepetition: Int,
-    val repetitionsTotal: Int,
+    val boxesTotal: Int,
 )

@@ -44,9 +44,11 @@ describe('strings', () => {
     const en = new Strings('en')
     expect(en.plural('refills_pills', 1, 1)).toBe('1 pill')
     expect(en.plural('refills_pills', 7, 7)).toBe('7 pills')
+    expect(en.t('prescriptions_boxes_pills', en.plural('prescriptions_box_count', 1, 1), en.plural('prescriptions_pill_count', 30, 30)))
+      .toBe('1 box (30 pills)')
     expect(new Strings('es').plural('reminders_days', 1, 1)).toMatch(/^1 /)
-    expect(en.plural('boxes_pills_left', 1, 0, 1)).toBe('0/1 pill')
-    expect(en.plural('boxes_pills_left', 30, 23, 30)).toBe('23/30 pills')
+    expect(en.plural('boxes_pills_left', 1, 0, 1)).toBe('0/1 pill left')
+    expect(en.plural('boxes_pills_left', 30, 23, 30)).toBe('23/30 pills left')
     expect(new Strings('es').plural('refills_box', 1, '#1', 1)).toBe('Caja #1 (queda 1)')
   })
 

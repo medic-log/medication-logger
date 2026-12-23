@@ -30,7 +30,7 @@ export function App({ repository, updates }: { repository: MedicationRepository;
         pharmacy: stringsRef.current.t('tutorial_sample_pharmacy'),
         pillsPerBox: 30,
         boxesPerRepetition: 2,
-        repetitionsTotal: 3,
+        boxesTotal: 6,
       })),
   )
   const [access, setAccess] = useState(notificationAccess)

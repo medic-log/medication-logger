@@ -23,9 +23,9 @@ import com.mediclog.medicationlogger.ui.components.MonthSelector
 import com.mediclog.medicationlogger.ui.theme.MedicationLoggerTheme
 import java.time.YearMonth
 
-/** Asks the expiry date of each of a repetition's [boxCount] boxes, numbered from [firstBoxNumber], before buying. */
+/** Asks the expiry date of each of the [boxCount] boxes being bought, numbered from [firstBoxNumber], before buying. */
 @Composable
-fun BuyRepetitionDialog(
+fun BuyBoxesDialog(
     boxCount: Int,
     firstBoxNumber: Int,
     onSave: (List<YearMonth>) -> Unit,
@@ -77,8 +77,8 @@ private fun List<YearMonth?>.withDate(index: Int, date: YearMonth?): List<YearMo
 
 @PreviewLightDark
 @Composable
-private fun BuyRepetitionDialogPreview() {
+private fun BuyBoxesDialogPreview() {
     MedicationLoggerTheme {
-        BuyRepetitionDialog(boxCount = 3, firstBoxNumber = 1, onSave = {}, onDismiss = {})
+        BuyBoxesDialog(boxCount = 3, firstBoxNumber = 1, onSave = {}, onDismiss = {})
     }
 }

@@ -3,11 +3,15 @@ package com.mediclog.medicationlogger.ui.prescriptions
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,16 +23,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +50,7 @@ import com.mediclog.medicationlogger.ui.components.CardButton
 import com.mediclog.medicationlogger.ui.components.FilterSelector
 import com.mediclog.medicationlogger.ui.components.LinkIconButton
 import com.mediclog.medicationlogger.ui.components.ListFilter
+import com.mediclog.medicationlogger.ui.components.NotesText
 import com.mediclog.medicationlogger.ui.components.RecordCard
 import com.mediclog.medicationlogger.ui.components.StatusBadge
 import com.mediclog.medicationlogger.ui.components.TutorialTarget
@@ -68,8 +77,8 @@ fun PrescriptionsRoute(
         focusedPrescriptionId = focusedPrescriptionId,
         onFilterChange = viewModel::setFilter,
         onAddPrescription = viewModel::addPrescription,
-        onOrderRepetition = viewModel::orderRepetition,
-        onBuyRepetition = viewModel::buyRepetition,
+        onOrderBoxes = viewModel::orderBoxes,
+        onBuyBoxes = viewModel::buyBoxes,
         onEditPrescription = viewModel::editPrescription,
         onDeletePrescription = viewModel::deletePrescription,
         onOpenBox = onOpenBox,
@@ -84,8 +93,8 @@ fun PrescriptionsScreen(
     focusedPrescriptionId: Long?,
     onFilterChange: (ListFilter) -> Unit,
     onAddPrescription: (PrescriptionDraft) -> Unit,
-    onOrderRepetition: (Long) -> Unit,
-    onBuyRepetition: (Long, List<YearMonth>) -> Unit,
+    onOrderBoxes: (Long) -> Unit,
+    onBuyBoxes: (Long, Int, List<YearMonth>) -> Unit,
     onEditPrescription: (Prescription) -> Unit,
     onDeletePrescription: (Long, Boolean) -> Unit,
     onOpenBox: (Long) -> Unit,
@@ -94,6 +103,7 @@ fun PrescriptionsScreen(
     var isDialogOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var buyingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var buyingCount by rememberSaveable { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val focusedIndex = state.items.indexOfFirst { it.prescription.id == focusedPrescriptionId }
     LaunchedEffect(focusedPrescriptionId, focusedIndex) {
@@ -133,8 +143,11 @@ fun PrescriptionsScreen(
                 PrescriptionCard(
                     item = item,
                     isHighlighted = item.prescription.id == focusedPrescriptionId,
-                    onOrderRepetition = { onOrderRepetition(item.prescription.id) },
-                    onBuyRepetition = { buyingId = item.prescription.id },
+                    onOrderBoxes = { onOrderBoxes(item.prescription.id) },
+                    onBuyBoxes = { count ->
+                        buyingId = item.prescription.id
+                        buyingCount = count
+                    },
                     onEdit = { editingId = item.prescription.id },
                     onOpenBox = onOpenBox,
                     modifier = if (item == state.items.first()) {
@@ -169,11 +182,11 @@ fun PrescriptionsScreen(
         )
     }
     state.items.find { it.prescription.id == buyingId }?.let { item ->
-        BuyRepetitionDialog(
-            boxCount = item.prescription.boxesPerRepetition,
-            firstBoxNumber = item.prescription.nextBoxNumber,
+        BuyBoxesDialog(
+            boxCount = buyingCount,
+            firstBoxNumber = item.nextBoxNumber,
             onSave = { expiryDates ->
-                onBuyRepetition(item.prescription.id, expiryDates)
+                onBuyBoxes(item.prescription.id, buyingCount, expiryDates)
                 buyingId = null
             },
             onDismiss = { buyingId = null },
@@ -200,8 +213,8 @@ fun PrescriptionsScreen(
 private fun PrescriptionCard(
     item: PrescriptionItem,
     isHighlighted: Boolean,
-    onOrderRepetition: () -> Unit,
-    onBuyRepetition: () -> Unit,
+    onOrderBoxes: () -> Unit,
+    onBuyBoxes: (Int) -> Unit,
     onEdit: () -> Unit,
     onOpenBox: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -218,37 +231,38 @@ private fun PrescriptionCard(
             StatusBadge(
                 status = stringResource(prescription.status.labelRes()),
                 amount = pluralStringResource(
-                    R.plurals.prescriptions_repetitions,
-                    prescription.repetitionsTotal,
-                    prescription.repetitionsBought,
-                    prescription.repetitionsTotal,
+                    R.plurals.prescriptions_boxes_left,
+                    prescription.boxesTotal,
+                    prescription.boxesLeft,
+                    prescription.boxesTotal,
                 ),
-                currentAmount = prescription.repetitionsBought,
+                currentAmount = prescription.boxesLeft,
                 colors = statusColors,
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        Detail(stringResource(R.string.prescriptions_medication, prescription.medication))
-        Detail(stringResource(R.string.prescriptions_prescribed_by, prescription.prescribedBy))
-        Detail(stringResource(R.string.pharmacy_label, prescription.pharmacy))
-        Detail(stringResource(R.string.prescriptions_per_box, prescription.pillsPerBox))
-        Detail(
-            stringResource(
-                R.string.prescriptions_per_repetition,
-                prescription.boxesPerRepetition,
-                prescription.pillsPerRepetition,
+        DetailTable(
+            listOfNotNull(
+                stringResource(R.string.prescriptions_medication) to prescription.medication,
+                stringResource(R.string.prescriptions_prescribed_by) to prescription.prescribedBy,
+                stringResource(R.string.pharmacy_label) to prescription.pharmacy,
+                stringResource(R.string.prescriptions_per_box) to prescription.pillsPerBox.toString(),
+                stringResource(R.string.prescriptions_per_repetition) to
+                    boxesAndPills(prescription.boxesPerRepetition, prescription.pillsPerRepetition),
+                stringResource(R.string.prescriptions_total) to
+                    boxesAndPills(prescription.boxesTotal, prescription.pillsTotal),
+                prescription.orderedDate?.let {
+                    stringResource(R.string.prescriptions_ordered_date) to it.displayText()
+                },
+                prescription.boughtFirstDate?.let {
+                    stringResource(R.string.prescriptions_bought_first) to it.displayText()
+                },
+                prescription.boughtLastDate?.let {
+                    stringResource(R.string.prescriptions_bought_last) to it.displayText()
+                },
             ),
         )
-        Detail(stringResource(R.string.prescriptions_total, prescription.boxesTotal, prescription.pillsTotal))
-        prescription.orderedDate?.let {
-            Detail(stringResource(R.string.prescriptions_ordered_date, it.displayText()))
-        }
-        prescription.boughtFirstDate?.let {
-            Detail(stringResource(R.string.prescriptions_bought_first, it.displayText()))
-        }
-        prescription.boughtLastDate?.let {
-            Detail(stringResource(R.string.prescriptions_bought_last, it.displayText()))
-        }
+        if (prescription.notes.isNotEmpty()) NotesText(prescription.notes)
         if (item.boxes.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.prescriptions_linked_boxes),
@@ -266,19 +280,56 @@ private fun PrescriptionCard(
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardButton(onClick = onOrderRepetition, enabled = prescription.canOrder) {
+            CardButton(onClick = onOrderBoxes, enabled = prescription.canOrder) {
                 Text(stringResource(R.string.prescriptions_order))
             }
-            CardButton(onClick = onBuyRepetition, enabled = prescription.canBuy, isFilled = true) {
-                Text(stringResource(R.string.prescriptions_buy))
+            // A repetition of one box is the same as Buy 1, so then only that one shows
+            val repetitionCount = prescription.nextBoxCount
+            if (repetitionCount > 1) {
+                CardButton(onClick = { onBuyBoxes(repetitionCount) }, isFilled = true) {
+                    Text(stringResource(R.string.prescriptions_buy_count, repetitionCount))
+                }
+            }
+            CardButton(onClick = { onBuyBoxes(1) }, enabled = prescription.canBuy, isFilled = repetitionCount <= 1) {
+                Text(stringResource(R.string.prescriptions_buy_count, 1))
             }
         }
     }
 }
 
 @Composable
-private fun Detail(text: String, modifier: Modifier = Modifier) {
-    Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = modifier)
+private fun boxesAndPills(boxes: Int, pills: Int) = stringResource(
+    R.string.prescriptions_boxes_pills,
+    pluralStringResource(R.plurals.prescriptions_box_count, boxes, boxes),
+    pluralStringResource(R.plurals.prescriptions_pill_count, pills, pills),
+)
+
+/** Labels and their values in two columns, the labels as wide as the widest one, up to half the width. */
+@Composable
+private fun DetailTable(rows: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val textMeasurer = rememberTextMeasurer()
+    val widestLabel = remember(rows, labelStyle) {
+        rows.maxOfOrNull { textMeasurer.measure(it.first, labelStyle).size.width } ?: 0
+    }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val labelWidth = with(LocalDensity.current) { widestLabel.toDp() }.coerceAtMost(maxWidth / 2)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            rows.forEach { (label, value) ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
+                    Text(text = label, style = labelStyle, modifier = Modifier.width(labelWidth).alignByBaseline())
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f).alignByBaseline(),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @StringRes
@@ -305,8 +356,8 @@ private fun PrescriptionsPreviewContent(state: PrescriptionsUiState) {
                 focusedPrescriptionId = null,
                 onFilterChange = {},
                 onAddPrescription = {},
-                onOrderRepetition = {},
-                onBuyRepetition = { _, _ -> },
+                onOrderBoxes = {},
+                onBuyBoxes = { _, _, _ -> },
                 onEditPrescription = {},
                 onDeletePrescription = { _, _ -> },
                 onOpenBox = {},
@@ -326,9 +377,9 @@ private fun PrescriptionsScreenPreview() {
         pharmacy = "Corner pharmacy",
         pillsPerBox = 30,
         boxesPerRepetition = 3,
-        repetitionsTotal = 2,
+        boxesTotal = 6,
     )
-    PrescriptionsPreviewContent(PrescriptionsUiState(items = listOf(PrescriptionItem(prescription, emptyList()))))
+    PrescriptionsPreviewContent(PrescriptionsUiState(items = listOf(PrescriptionItem(prescription, emptyList(), nextBoxNumber = 1))))
 }
 
 @PreviewLightDark

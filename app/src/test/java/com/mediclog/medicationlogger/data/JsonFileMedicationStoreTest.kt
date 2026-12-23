@@ -32,7 +32,7 @@ class JsonFileMedicationStoreTest {
 
     @Test
     fun `a save interrupted after setting the file aside as a backup loads the backup`() {
-        val data = MedicationData().addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 1), day)
+        val data = MedicationData().addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 2), day)
         JsonFileMedicationStore(file).save(data)
         // What Android 9 and 10 leave when the app is killed between renaming the file and writing the new one
         file.renameTo(File(file.path + ".bak"))
@@ -59,13 +59,15 @@ class JsonFileMedicationStoreTest {
             ),
         )
             .addPrescription(PrescriptionDraft("Ibuprofen \"600\" mg", "Dr \"Quote\"", "Pharmacy, ünï", 7, 1, 2), day)
-            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 1), day)
+            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 2), day)
             .buyRepetition(1, day)
-            .orderRepetition(1, day)
+            .orderBoxes(1, day)
             .buyRepetition(2, day)
             .refillWeekly(1, day.atTime(21, 0))
             .saveAsExtra(3)
-            .setBoxNotes(3, "For travel, \"spare\"")
+            .let { it.editBox(it.boxes[2].copy(notes = "For travel, \"spare\"")) }
+            .let { it.editPrescription(it.prescriptions[0].copy(notes = "Line one\nline \"two\"")) }
+            .let { it.editRefill(it.refills[0].copy(notes = "Ünï, \"notes\"")) }
             .logMiss(MedicationMiss.Kind.MISSED, day.atTime(21, 0))
             .finishTutorial()
             .copy(dateStyle = DateStyle.LANGUAGE)
@@ -99,7 +101,7 @@ class JsonFileMedicationStoreTest {
     @Test
     fun `open and expiry dates load back`() {
         val data = MedicationData()
-            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 1), day)
+            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 2), day)
             .buyRepetition(1, day, listOf(YearMonth.of(2030, 1), YearMonth.of(2031, 6)))
             .refillWeekly(1, day.atTime(21, 0))
 
@@ -124,7 +126,7 @@ class JsonFileMedicationStoreTest {
     @Test
     fun `boxes and refills that lost their links load back without them`() {
         val data = MedicationData()
-            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 1), day)
+            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 2, 2), day)
             .buyRepetition(1, day)
             .refillWeekly(1, day.atTime(21, 0))
             .refillWeekly(2, day.atTime(21, 0))
@@ -160,6 +162,57 @@ class JsonFileMedicationStoreTest {
         file.writeText(json.toString())
 
         assertEquals("", JsonFileMedicationStore(file).load().prescriptions.single().medication)
+    }
+
+    @Test
+    fun `a prescription saved with repetitions loads with them counted in boxes`() {
+        val data = MedicationData()
+            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 3, 6), day)
+            .buyRepetition(1, day)
+        JsonFileMedicationStore(file).save(data)
+        val json = JSONObject(file.readText())
+        json.getJSONArray("prescriptions").getJSONObject(0).apply {
+            remove("boxesTotal")
+            put("repetitionsTotal", 2)
+            put("repetitionsBought", 1)
+        }
+        file.writeText(json.toString())
+
+        assertEquals(data, JsonFileMedicationStore(file).load())
+    }
+
+    @Test
+    fun `what follows from the boxes is worked out again when loading`() {
+        val data = MedicationData()
+            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 3, 6), day)
+            .buyBoxes(1, count = 3, today = day)
+            .refillWeekly(1, day.atTime(21, 0))
+        JsonFileMedicationStore(file).save(data)
+        val json = JSONObject(file.readText())
+        json.getJSONArray("prescriptions").getJSONObject(0).apply {
+            put("boxesBought", 1)
+            put("status", "FINISHED")
+            put("boughtFirstDate", "2020-01-01")
+        }
+        json.getJSONArray("refills").getJSONObject(0).put("isPartial", true)
+        file.writeText(json.toString())
+
+        assertEquals(data, JsonFileMedicationStore(file).load())
+    }
+
+    @Test
+    fun `refills saved before they had a time load at the refill time in Settings`() {
+        val data = MedicationData()
+            .addPrescription(PrescriptionDraft("Test medication", "Dr Test", "Test Pharmacy", 30, 3, 6), day)
+            .buyBoxes(1, count = 1, today = day)
+            .refillWeekly(1, day.atTime(21, 0))
+            .copy(reminderSettings = ReminderSettings(refillTime = LocalTime.of(19, 15)))
+        JsonFileMedicationStore(file).save(data)
+        val json = JSONObject(file.readText())
+        json.getJSONArray("refills").getJSONObject(0).remove("time")
+        file.writeText(json.toString())
+
+        assertEquals(LocalTime.of(19, 15), JsonFileMedicationStore(file).load().refills.single().time)
     }
 
     @Test

@@ -43,7 +43,7 @@ class RemindersViewModel(private val repository: MedicationRepository, private v
 
     /** Replaces the records with those in [text], keeping the settings; false when [text] isn't an export. */
     fun importRecords(text: String): Boolean {
-        val records = MedicationExport.read(text) ?: return false
+        val records = MedicationExport.read(text, repository.data.value.reminderSettings.refillTime) ?: return false
         repository.replaceRecords(records)
         return true
     }

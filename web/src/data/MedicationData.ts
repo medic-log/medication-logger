@@ -11,12 +11,11 @@ import {
   type Refill,
   type ReminderSettings,
   DEFAULT_REMINDER_SETTINGS,
-  canBuy,
+  boxesLeft,
   canOrder,
   canRefill,
   canSaveAsExtra,
   isMissed,
-  nextBoxNumber,
 } from './models'
 import { nextRefill } from './ReminderCalculator'
 import {
@@ -29,10 +28,14 @@ import {
   plusDays,
   plusDaysTime,
   toLocalDate,
+  toLocalTime,
 } from './time'
 
 /** Pills in a full weekly refill. */
 export const PILLS_PER_WEEK = 7
+
+/** Less than a full week's pills, as when a box runs out or a refill tops the week up. */
+export const isPartial = (refill: Refill) => refill.amount < PILLS_PER_WEEK
 
 export interface MedicationData {
   prescriptions: Prescription[]
@@ -62,20 +65,25 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 /**
  * Pills in the weekly lot at [now], counted from the first refill: refills add their pills and missed doses one,
- * and each day's pill time takes one. Records have only a date, so they count as made after that day's pill.
+ * and each day's pill time takes one. A refill counts before its day's pill when its time is earlier; a missed dose,
+ * which has no time, counts after it.
  */
 export function lotPills(data: MedicationData, now: LocalDateTime): number {
   if (data.refills.length === 0) return 0
   const firstDay = data.refills.map(it => it.date).reduce((a, b) => (b < a ? b : a))
   const today = toLocalDate(now)
-  const addedByDay = new Map<LocalDate, number>()
-  const add = (day: LocalDate, pills: number) => addedByDay.set(day, (addedByDay.get(day) ?? 0) + pills)
-  data.refills.forEach(it => add(it.date, it.amount))
-  data.misses.filter(isMissed).forEach(it => add(it.date, 1))
+  const pillTime = data.reminderSettings.pillTime
+  const addedBeforePill = new Map<LocalDate, number>()
+  const addedAfterPill = new Map<LocalDate, number>()
+  const add = (added: Map<LocalDate, number>, day: LocalDate, pills: number) =>
+    added.set(day, (added.get(day) ?? 0) + pills)
+  data.refills.forEach(it => add(it.time < pillTime ? addedBeforePill : addedAfterPill, it.date, it.amount))
+  data.misses.filter(isMissed).forEach(it => add(addedAfterPill, it.date, 1))
   let pills = 0
   for (let day = firstDay; day <= today; day = plusDays(day, 1)) {
-    if (!(atTime(day, data.reminderSettings.pillTime) > now)) pills = Math.max(pills - 1, 0)
-    pills += addedByDay.get(day) ?? 0
+    pills += addedBeforePill.get(day) ?? 0
+    if (!(atTime(day, pillTime) > now)) pills = Math.max(pills - 1, 0)
+    pills += addedAfterPill.get(day) ?? 0
   }
   return pills
 }
@@ -99,6 +107,11 @@ function pillTimesBetween(from: LocalDateTime, to: LocalDateTime, pillTime: Loca
   return last < first ? 0 : daysBetween(toLocalDate(first), toLocalDate(last)) + 1
 }
 
+/** The number the next box bought with a prescription gets: one after its highest, so none repeats. */
+export function nextBoxNumber(data: MedicationData, prescriptionId: number): number {
+  return Math.max(0, ...data.boxes.filter(it => it.prescriptionId === prescriptionId).map(it => it.boxNumber)) + 1
+}
+
 export function addPrescription(data: MedicationData, draft: PrescriptionDraft, today: LocalDate): MedicationData {
   return {
     ...data,
@@ -112,37 +125,39 @@ export function addPrescription(data: MedicationData, draft: PrescriptionDraft, 
         pharmacy: draft.pharmacy,
         pillsPerBox: draft.pillsPerBox,
         boxesPerRepetition: draft.boxesPerRepetition,
-        repetitionsTotal: draft.repetitionsTotal,
-        status: 'NOT_STARTED',
+        boxesTotal: draft.boxesTotal,
         orderedDate: null,
         boughtFirstDate: null,
         boughtLastDate: null,
-        repetitionsBought: 0,
+        boxesBought: 0,
+        notes: '',
       },
     ],
   }
 }
 
-export function orderRepetition(data: MedicationData, prescriptionId: number, today: LocalDate): MedicationData {
+export function orderBoxes(data: MedicationData, prescriptionId: number, today: LocalDate): MedicationData {
   const prescription = data.prescriptions.find(it => it.id === prescriptionId)
   if (!prescription || !canOrder(prescription)) return data
-  return withPrescription(data, { ...prescription, status: 'ORDERED', orderedDate: today })
+  return withPrescription(data, { ...prescription, orderedDate: today })
 }
 
-/** Buys a repetition's boxes, each with its date from [expiryDates]. */
-export function buyRepetition(
+/** Buys [count] of the boxes left, each with its date from [expiryDates], which ends any order. */
+export function buyBoxes(
   data: MedicationData,
   prescriptionId: number,
+  count: number,
   today: LocalDate,
   expiryDates: YearMonth[] = [],
 ): MedicationData {
   const prescription = data.prescriptions.find(it => it.id === prescriptionId)
-  if (!prescription || !canBuy(prescription)) return data
+  if (!prescription || count < 1 || count > boxesLeft(prescription)) return data
   const firstBoxId = nextId(data.boxes)
-  const newBoxes: Box[] = Array.from({ length: prescription.boxesPerRepetition }, (_, index) => ({
+  const firstBoxNumber = nextBoxNumber(data, prescription.id)
+  const newBoxes: Box[] = Array.from({ length: count }, (_, index) => ({
     id: firstBoxId + index,
     prescriptionId: prescription.id,
-    boxNumber: nextBoxNumber(prescription) + index,
+    boxNumber: firstBoxNumber + index,
     boughtDate: today,
     pillsLeft: prescription.pillsPerBox,
     pillsTotal: prescription.pillsPerBox,
@@ -151,31 +166,21 @@ export function buyRepetition(
     expiryDate: expiryDates[index] ?? null,
     notes: '',
   }))
-  const repetitionsBought = prescription.repetitionsBought + 1
-  const isFinished = repetitionsBought === prescription.repetitionsTotal
-  return withPrescription(
-    { ...data, boxes: [...data.boxes, ...newBoxes] },
-    {
-      ...prescription,
-      status: isFinished ? 'FINISHED' : 'IN_PROGRESS',
-      orderedDate: null,
-      boughtFirstDate: prescription.boughtFirstDate ?? today,
-      boughtLastDate: today,
-      repetitionsBought,
-    },
+  return withPrescriptionTotals(
+    withPrescription({ ...data, boxes: [...data.boxes, ...newBoxes] }, { ...prescription, orderedDate: null }),
   )
 }
 
 export function refillWeekly(data: MedicationData, boxId: number, now: LocalDateTime): MedicationData {
   const box = data.boxes.find(it => it.id === boxId)
   if (!box) return data
-  return refill(data, box, PILLS_PER_WEEK, box.pillsLeft < PILLS_PER_WEEK, now)
+  return refill(data, box, PILLS_PER_WEEK, now)
 }
 
 export function refillPartial(data: MedicationData, boxId: number, now: LocalDateTime): MedicationData {
   const box = data.boxes.find(it => it.id === boxId)
   if (!box) return data
-  return refill(data, box, pendingRefillAmount(data, now), true, now)
+  return refill(data, box, pendingRefillAmount(data, now), now)
 }
 
 export function saveAsExtra(data: MedicationData, boxId: number): MedicationData {
@@ -184,17 +189,10 @@ export function saveAsExtra(data: MedicationData, boxId: number): MedicationData
   return withBox(data, { ...box, isExtra: true })
 }
 
-/** Sets the notes of an extra box; other boxes can't have notes. */
-export function setBoxNotes(data: MedicationData, boxId: number, notes: string): MedicationData {
-  const box = data.boxes.find(it => it.id === boxId)
-  if (!box || !box.isExtra) return data
-  return withBox(data, { ...box, notes: notes.trim() })
-}
-
 export function backToInventory(data: MedicationData, boxId: number): MedicationData {
   const box = data.boxes.find(it => it.id === boxId)
   if (!box) return data
-  return withBox(data, { ...box, isExtra: false, notes: '' })
+  return withBox(data, { ...box, isExtra: false })
 }
 
 /**
@@ -218,7 +216,10 @@ export function logMiss(
 
 const isBlank = (text: string) => text.trim() === ''
 
-/** Replaces a prescription's fields. Its status follows from them, and its boxes stay as they are. */
+/**
+ * Replaces a prescription's fields, except what follows from its boxes, which stay as they are.
+ * It needs at least as many boxes in total as it has.
+ */
 export function editPrescription(data: MedicationData, updated: Prescription): MedicationData {
   const isValid =
     data.prescriptions.some(it => it.id === updated.id) &&
@@ -227,23 +228,9 @@ export function editPrescription(data: MedicationData, updated: Prescription): M
     !isBlank(updated.pharmacy) &&
     updated.pillsPerBox > 0 &&
     updated.boxesPerRepetition > 0 &&
-    updated.repetitionsTotal > 0 &&
-    updated.repetitionsBought >= 0 &&
-    updated.repetitionsBought <= updated.repetitionsTotal
+    updated.boxesTotal >= Math.max(1, data.boxes.filter(it => it.prescriptionId === updated.id).length)
   if (!isValid) return data
-  const isFinished = updated.repetitionsBought === updated.repetitionsTotal
-  const orderedDate = isFinished ? null : updated.orderedDate
-  return withPrescription(data, {
-    ...updated,
-    orderedDate,
-    status: isFinished
-      ? 'FINISHED'
-      : orderedDate !== null
-        ? 'ORDERED'
-        : updated.repetitionsBought > 0
-          ? 'IN_PROGRESS'
-          : 'NOT_STARTED',
-  })
+  return withPrescriptionTotals(withPrescription(data, { ...updated, notes: updated.notes.trim() }))
 }
 
 /**
@@ -275,54 +262,46 @@ export function editBox(data: MedicationData, updated: Box): MedicationData {
     updated.pillsLeft >= 0 &&
     updated.pillsLeft <= updated.pillsTotal
   if (!isValid) return data
-  const isExtra = updated.isExtra && updated.pillsLeft > 0
-  return withBox(data, { ...updated, isExtra, notes: isExtra ? updated.notes.trim() : '' })
+  return withPrescriptionTotals(
+    withBox(data, { ...updated, isExtra: updated.isExtra && updated.pillsLeft > 0, notes: updated.notes.trim() }),
+  )
 }
 
 /** Deletes a box with its refills, or with [keepRefills] only the box, and the refills lose their link to it. */
 export function deleteBox(data: MedicationData, boxId: number, keepRefills = false): MedicationData {
-  return {
+  return withPrescriptionTotals({
     ...data,
     boxes: data.boxes.filter(it => it.id !== boxId),
     refills: keepRefills
       ? data.refills.map(it => (it.boxId === boxId ? { ...it, boxId: null } : it))
       : data.refills.filter(it => it.boxId !== boxId),
-  }
+  })
 }
 
 /**
- * Replaces a refill's date, amount, pills left and partial flag.
- * A change in pills left moves pills to or from its box, and later refills follow.
+ * Replaces a refill's date, amount and notes; what's left after it follows from them.
+ * A change in amount moves pills to or from its box, which can't give more than it has.
  */
 export function editRefill(data: MedicationData, updated: Refill): MedicationData {
   const refill = data.refills.find(it => it.id === updated.id)
   if (!refill) return data
   const extraPills = updated.amount - refill.amount
   const box = data.boxes.find(it => it.id === refill.boxId)
-  const leftChange = updated.amountRemaining - refill.amountRemaining
-  const isValid =
-    updated.amount >= 1 &&
-    updated.amountRemaining >= 0 &&
-    (box === undefined ||
-      (extraPills <= box.pillsLeft &&
-        box.pillsLeft + leftChange >= 0 &&
-        box.pillsLeft + leftChange <= box.pillsTotal))
+  const isValid = updated.amount >= 1 && (box === undefined || extraPills <= box.pillsLeft)
   if (!isValid) return data
-  const edited: Refill = {
-    ...refill,
-    date: updated.date,
-    amount: updated.amount,
-    amountRemaining: updated.amountRemaining,
-    isPartial: updated.isPartial,
-  }
-  return takingPills({ ...data, refills: data.refills.map(it => (it.id === refill.id ? edited : it)) }, edited, -leftChange)
+  const edited: Refill = { ...refill, date: updated.date, time: updated.time, amount: updated.amount, notes: updated.notes.trim() }
+  return takingPills(
+    { ...data, refills: data.refills.map(it => (it.id === refill.id ? edited : it)) },
+    refill.boxId,
+    extraPills,
+  )
 }
 
 /** Deletes a refill, and its pills go back to its box. */
 export function deleteRefill(data: MedicationData, refillId: number): MedicationData {
   const refill = data.refills.find(it => it.id === refillId)
   if (!refill) return data
-  return takingPills({ ...data, refills: data.refills.filter(it => it !== refill) }, refill, -refill.amount)
+  return takingPills({ ...data, refills: data.refills.filter(it => it !== refill) }, refill.boxId, -refill.amount)
 }
 
 export function editMiss(data: MedicationData, updated: MedicationMiss): MedicationData {
@@ -338,27 +317,59 @@ export function finishTutorial(data: MedicationData): MedicationData {
   return { ...data, isTutorialDone: true }
 }
 
-// Later refills recorded how many pills were left after them, so they change along with the box.
-// Later by date, then id, as an edited date can put a refill out of id order.
-function takingPills(data: MedicationData, refill: Refill, pills: number): MedicationData {
+/**
+ * Takes [pills] more from a box (gives them back when negative), keeping any hand correction of its pills left.
+ * Its refills' pills left are then counted back from the box: the last one's are the box's, and each earlier
+ * one's are the next one's plus that one's amount. By date, time, then id, as an edit can reorder them.
+ */
+function takingPills(data: MedicationData, boxId: number | null, pills: number): MedicationData {
+  const box = data.boxes.find(it => it.id === boxId)
+  if (!box) return data
+  const pillsLeft = clamp(box.pillsLeft - pills, 0, box.pillsTotal)
+  let remaining = pillsLeft
+  const remainingById = new Map<number, number>()
+  data.refills
+    .filter(it => it.boxId === box.id)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.id - a.id)
+    .forEach(refill => {
+      remainingById.set(refill.id, remaining)
+      remaining += refill.amount
+    })
+  // Full again means not started again, so its next first refill opens it anew
+  const openDate = pillsLeft < box.pillsTotal ? box.openDate : null
+  return withBox(
+    {
+      ...data,
+      refills: data.refills.map(refill => {
+        const amountRemaining = remainingById.get(refill.id)
+        return amountRemaining === undefined ? refill : { ...refill, amountRemaining }
+      }),
+    },
+    { ...box, pillsLeft, openDate },
+  )
+}
+
+/**
+ * Sets what follows from each prescription's boxes: how many it has and their first and last bought dates.
+ * A prescription with every box bought has nothing left on order.
+ */
+export function withPrescriptionTotals(data: MedicationData): MedicationData {
   return {
     ...data,
-    boxes: data.boxes.map(box => {
-      if (box.id !== refill.boxId) return box
-      const pillsLeft = clamp(box.pillsLeft - pills, 0, box.pillsTotal)
-      // Full again means not started again, so its next first refill opens it anew
-      return { ...box, pillsLeft, openDate: pillsLeft < box.pillsTotal ? box.openDate : null }
+    prescriptions: data.prescriptions.map(prescription => {
+      const dates = data.boxes.filter(it => it.prescriptionId === prescription.id).map(it => it.boughtDate).sort()
+      const totals: Prescription = {
+        ...prescription,
+        boxesBought: dates.length,
+        boughtFirstDate: dates[0] ?? null,
+        boughtLastDate: dates[dates.length - 1] ?? null,
+      }
+      return boxesLeft(totals) <= 0 ? { ...totals, orderedDate: null } : totals
     }),
-    refills: data.refills.map(later =>
-      refill.boxId !== null && later.boxId === refill.boxId &&
-      (later.date > refill.date || (later.date === refill.date && later.id > refill.id))
-        ? { ...later, amountRemaining: Math.max(later.amountRemaining - pills, 0) }
-        : later,
-    ),
   }
 }
 
-function refill(data: MedicationData, box: Box, wanted: number, isPartial: boolean, now: LocalDateTime) {
+function refill(data: MedicationData, box: Box, wanted: number, now: LocalDateTime) {
   const today = toLocalDate(now)
   const amount = Math.min(wanted, box.pillsLeft)
   if (!canRefill(box) || amount === 0) return data
@@ -368,9 +379,10 @@ function refill(data: MedicationData, box: Box, wanted: number, isPartial: boole
     boxId: box.id,
     prescriptionId: box.prescriptionId,
     date: today,
+    time: toLocalTime(now),
     amount,
     amountRemaining: pillsLeft,
-    isPartial,
+    notes: '',
   }
   const openDate = box.openDate ?? (box.pillsLeft === box.pillsTotal ? today : null)
   return withBox({ ...data, refills: [...data.refills, newRefill] }, { ...box, pillsLeft, openDate })

@@ -42,10 +42,10 @@ class MedicationRepository(
 
     fun addPrescription(draft: PrescriptionDraft) = change { it.addPrescription(draft, today()) }
 
-    fun orderRepetition(prescriptionId: Long) = change { it.orderRepetition(prescriptionId, today()) }
+    fun orderBoxes(prescriptionId: Long) = change { it.orderBoxes(prescriptionId, today()) }
 
-    fun buyRepetition(prescriptionId: Long, expiryDates: List<YearMonth> = emptyList()) =
-        change { it.buyRepetition(prescriptionId, today(), expiryDates) }
+    fun buyBoxes(prescriptionId: Long, count: Int, expiryDates: List<YearMonth> = emptyList()) =
+        change { it.buyBoxes(prescriptionId, count, today(), expiryDates) }
 
     fun refillWeekly(boxId: Long) = change { it.refillWeekly(boxId, now()) }
 
@@ -53,7 +53,6 @@ class MedicationRepository(
 
     fun saveAsExtra(boxId: Long) = change { it.saveAsExtra(boxId) }
 
-    fun setBoxNotes(boxId: Long, notes: String) = change { it.setBoxNotes(boxId, notes) }
 
     fun backToInventory(boxId: Long) = change { it.backToInventory(boxId) }
 
