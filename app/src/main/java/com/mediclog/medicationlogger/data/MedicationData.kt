@@ -82,13 +82,15 @@ data class MedicationData(
 
     /**
      * Pills the weekly lot is short of lasting until the next weekly refill; 0 when it lasts,
-     * or before the first refill, as there's nothing to make up yet.
+     * before the first refill, as there's nothing to make up yet, or when it's short of a whole week,
+     * as that takes a weekly refill, not a partial one.
      */
     fun pendingRefillAmount(now: LocalDateTime): Int {
         if (refills.isEmpty()) return 0
         val nextRefill = ReminderCalculator.nextRefill(reminderSettings, now)
         val doses = pillTimesBetween(now, nextRefill, reminderSettings.pillTime)
-        return (doses - lotDoses(now)).coerceAtLeast(0)
+        val missing = (doses - lotDoses(now)).coerceAtLeast(0)
+        return if (missing < PILLS_PER_WEEK) missing else 0
     }
 
     /** The number the next box bought with a prescription gets: one after its highest, so none repeats. */

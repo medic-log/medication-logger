@@ -140,12 +140,14 @@ export function lotDays(data: MedicationData, now: LocalDateTime): LotDay[] {
 
 /**
  * Pills the weekly lot is short of lasting until the next weekly refill; 0 when it lasts,
- * or before the first refill, as there's nothing to make up yet.
+ * before the first refill, as there's nothing to make up yet, or when it's short of a whole week,
+ * as that takes a weekly refill, not a partial one.
  */
 export function pendingRefillAmount(data: MedicationData, now: LocalDateTime): number {
   if (data.refills.length === 0) return 0
   const doses = pillTimesBetween(now, nextRefill(data.reminderSettings, now), data.reminderSettings.pillTime)
-  return Math.max(doses - lotDoses(data, now), 0)
+  const missing = Math.max(doses - lotDoses(data, now), 0)
+  return missing < PILLS_PER_WEEK ? missing : 0
 }
 
 /** How many times [pillTime] comes after [from] and by [to]. */

@@ -126,6 +126,15 @@ describe('MedicationData', () => {
     expect(data.refills.at(-1)!.amount).toBe(2)
   })
 
+  test('an empty lot at refill time needs a weekly refill, not a partial one', () => {
+    const data = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+    expect(data.lotPills(sunday(1))).toBe(0)
+    expect(data.pendingRefillAmount(sunday(1))).toBe(0)
+    expect(data.refillPartial(1, sunday(1)).data).toBe(data.data)
+    // Two days later the week is no longer whole, so a partial refill makes up what's left of it
+    expect(data.pendingRefillAmount(plusDaysTime(sunday(1), 2))).toBe(5)
+  })
+
   test('partial refill does nothing when the last refill is complete', () => {
     const data = prescribed.buyRepetition(1, day1).refillWeekly(1, evening(day1))
     expect(data.refillPartial(1, evening(day1)).data).toBe(data.data)

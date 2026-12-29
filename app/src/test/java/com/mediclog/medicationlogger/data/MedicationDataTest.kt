@@ -166,6 +166,17 @@ class MedicationDataTest {
     }
 
     @Test
+    fun `an empty lot at refill time needs a weekly refill, not a partial one`() {
+        val data = prescribed.buyRepetition(1, day1).refillWeekly(1, sunday(0))
+
+        assertEquals(0, data.lotPills(sunday(1)))
+        assertEquals(0, data.pendingRefillAmount(sunday(1)))
+        assertEquals(data, data.refillPartial(1, sunday(1)))
+        // Two days later the week is no longer whole, so a partial refill makes up what's left of it
+        assertEquals(5, data.pendingRefillAmount(sunday(1).plusDays(2)))
+    }
+
+    @Test
     fun `partial refill does nothing when the last refill is complete`() {
         val data = prescribed.buyRepetition(1, day1).refillWeekly(1, day1.atTime(21, 0))
 
